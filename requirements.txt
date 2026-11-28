@@ -5,3 +5,4 @@ asyncpg
 pydantic
 aiohttp
 httpx
+beautifulsoup4
