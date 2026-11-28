@@ -235,15 +235,8 @@ async def fetch_html_links(
     return jobs
 
 
-# Мўлжалдаги давлатлар (Германия, Польша, Чехия, Литва, Нидерландия ва бошқалар) учун
-# ҳақиқий RSS/JSON/HTML манбаларингизни шу рўйхатга қўшинг:
 RSS_SOURCES: list[dict[str, str]] = [
-    # Мисол:
     # {"url": "https://example.de/jobs.rss", "country": "Germany", "source": "DE Feed"},
-    # {"url": "https://example.pl/jobs.rss", "country": "Poland", "source": "PL Feed"},
-    # {"url": "https://example.cz/jobs.rss", "country": "Czech", "source": "CZ Feed"},
-    # {"url": "https://example.lt/jobs.rss", "country": "Lithuania", "source": "LT Feed"},
-    # {"url": "https://example.nl/jobs.rss", "country": "Netherlands", "source": "NL Feed"},
 ]
 
 
@@ -279,7 +272,6 @@ async def collect_all_jobs(
 
     for res in results:
         if isinstance(res, Exception):
-            # Манба вақтинча ишламаса ёки тармоқ хатоси бўлса, қолганларини тўхтатмайди
             continue
         for job in res:
             if job["url"] in seen_urls:
