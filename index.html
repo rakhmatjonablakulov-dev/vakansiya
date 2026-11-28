@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Europe & Foreign Jobs Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src='//libtl.com/sdk.js' data-zone='12375500' data-sdk='show_12375500'></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -191,8 +192,8 @@
       tg.expand();
     }
 
-    let monetagZoneId = "12197315";
-    let monetagFnName = null;
+    let monetagZoneId = "12375500";
+    let monetagFnName = "show_12375500";
     let sdkReadyPromise = null;
 
     function initMonetag() {
@@ -295,8 +296,7 @@
       }
     }
 
-    async function openJobUrl(url) {
-      await showMonetagAd();
+    function openJobUrl(url) {
       if (tg && tg.openLink) {
         tg.openLink(url);
       } else {
@@ -335,8 +335,6 @@
       const btn = document.getElementById("submitJobBtn");
       btn.disabled = true;
       try {
-        await showMonetagAd();
-
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
