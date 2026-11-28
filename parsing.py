@@ -1,197 +1,300 @@
-import os
-from typing import Dict, List, Optional
-import aiohttp
-import asyncpg
+import asyncio
+import re
+from typing import Any
+from urllib.parse import urljoin
 
-DATABASE_URL = os.getenv("DATABASE_URL", "")
-if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+import httpx
+from bs4 import BeautifulSoup
 
-pool: Optional[asyncpg.Pool] = None
+COUNTRY_KEYWORDS: list[tuple[str, list[str]]] = [
+    (
+        "Germany",
+        [
+            "germany", "deutschland", "berlin", "munich", "münchen",
+            "hamburg", "frankfurt", "cologne", "köln", "stuttgart",
+        ],
+    ),
+    (
+        "Poland",
+        [
+            "poland", "polska", "warsaw", "warszawa", "krakow", "kraków",
+            "wroclaw", "wrocław", "gdansk", "gdańsk", "poznan", "poznań",
+        ],
+    ),
+    (
+        "Czech",
+        ["czech", "czechia", "česko", "prague", "praha", "brno", "ostrava"],
+    ),
+    (
+        "Lithuania",
+        ["lithuania", "lietuva", "vilnius", "kaunas", "klaipeda", "klaipėda"],
+    ),
+    (
+        "Netherlands",
+        [
+            "netherlands", "nederland", "holland", "amsterdam",
+            "rotterdam", "utrecht", "eindhoven", "hague", "den haag",
+        ],
+    ),
+    (
+        "United Kingdom",
+        [
+            "united kingdom", "uk", "britain", "england",
+            "london", "manchester", "birmingham", "edinburgh",
+        ],
+    ),
+]
 
-
-async def init_db() -> None:
-    """PostgreSQL пулини очиш ва жадвал яратиш."""
-    global pool
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL environment variable киритилмаган!")
-
-    if pool is None:
-        pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
-
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS jobs (
-                id SERIAL PRIMARY KEY,
-                title TEXT NOT NULL,
-                company TEXT NOT NULL,
-                country TEXT DEFAULT 'Europe',
-                location TEXT NOT NULL,
-                salary TEXT DEFAULT 'Kelishiladi',
-                job_type TEXT DEFAULT 'Full-time',
-                contact TEXT DEFAULT '',
-                url TEXT DEFAULT '',
-                source TEXT DEFAULT 'parsed',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(title, company)
-            )
-            """
-        )
-
-
-async def close_db() -> None:
-    global pool
-    if pool is not None:
-        await pool.close()
-        pool = None
-
-
-async def save_jobs(jobs: List[Dict]) -> int:
-    """Янги вакансияларни базага сақлаш."""
-    if pool is None:
-        await init_db()
-
-    inserted = 0
-    async with pool.acquire() as conn:
-        for job in jobs:
-            res = await conn.execute(
-                """
-                INSERT INTO jobs (title, company, country, location, salary, job_type, contact, url, source)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-                ON CONFLICT (title, company) DO NOTHING
-                """,
-                job["title"],
-                job["company"],
-                job.get("country", "Europe"),
-                job["location"],
-                job.get("salary", "Kelishiladi"),
-                job.get("job_type", "Full-time"),
-                job.get("contact", ""),
-                job.get("url", ""),
-                job.get("source", "parsed"),
-            )
-            if res == "INSERT 0 1":
-                inserted += 1
-    return inserted
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "en-US,en;q=0.9",
+}
 
 
-def detect_country(location_text: str) -> str:
-    loc = location_text.lower()
-    mapping = {
-        "germany": "Germany",
-        "deutschland": "Germany",
-        "poland": "Poland",
-        "polska": "Poland",
-        "czech": "Czech Republic",
-        "lithuania": "Lithuania",
-        "latvia": "Latvia",
-        "estonia": "Estonia",
-        "netherlands": "Netherlands",
-        "france": "France",
-        "spain": "Spain",
-        "italy": "Italy",
-        "uk": "United Kingdom",
-        "united kingdom": "United Kingdom",
-        "europe": "Europe",
-    }
-    for key, country in mapping.items():
-        if key in loc:
+def detect_country(text: str, fallback: str = "Europe") -> str:
+    lowered = (text or "").lower()
+    for country, keywords in COUNTRY_KEYWORDS:
+        if any(re.search(rf"\b{re.escape(kw)}\b", lowered) for kw in keywords):
             return country
-    return "Global / Europe"
+    return fallback
 
 
-async def parse_foreign_jobs(limit: int = 30) -> int:
-    """Очиқ API манбалардан Европа ва халқаро вакансияларни парсинг қилиш."""
-    parsed_jobs: List[Dict] = []
+def normalize_job(
+    *,
+    title: str,
+    company: str,
+    location: str,
+    url: str,
+    salary: str = "Negotiable",
+    contact: str = "",
+    country: str | None = None,
+    source: str = "",
+) -> dict[str, str] | None:
+    title = (title or "").strip()
+    url = (url or "").strip()
+    if not title or not url.startswith(("http://", "https://")):
+        return None
 
-    async with aiohttp.ClientSession() as session:
-        # 1-манба: Remotive API
-        try:
-            async with session.get(
-                "https://remotive.com/api/remote-jobs",
-                timeout=aiohttp.ClientTimeout(total=20),
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    for item in data.get("jobs", [])[:limit]:
-                        loc = item.get("candidate_required_location", "Europe / Worldwide")
-                        parsed_jobs.append(
-                            {
-                                "title": item.get("title", "No Title"),
-                                "company": item.get("company_name", "Unknown"),
-                                "country": detect_country(loc),
-                                "location": loc,
-                                "salary": item.get("salary") or "Kelishiladi",
-                                "job_type": item.get("job_type", "Full-time"),
-                                "contact": "",
-                                "url": item.get("url", ""),
-                                "source": "remotive",
-                            }
-                        )
-        except Exception:
-            pass
+    clean_company = (company or source or "Company").strip()
+    clean_location = (location or "Europe").strip()
+    resolved_country = country or detect_country(f"{title} {clean_location} {source}")
 
-        # 2-манба: Arbeitnow API (Европа, хусусан Германия вакансиялари)
-        try:
-            async with session.get(
-                "https://www.arbeitnow.com/api/job-board-api",
-                timeout=aiohttp.ClientTimeout(total=20),
-            ) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    for item in data.get("data", [])[:limit]:
-                        loc = item.get("location", "Europe")
-                        parsed_jobs.append(
-                            {
-                                "title": item.get("title", "No Title"),
-                                "company": item.get("company_name", "Unknown"),
-                                "country": detect_country(loc),
-                                "location": loc,
-                                "salary": "Kelishiladi",
-                                "job_type": ", ".join(item.get("job_types", [])) or "Full-time",
-                                "contact": "",
-                                "url": item.get("url", ""),
-                                "source": "arbeitnow",
-                            }
-                        )
-        except Exception:
-            pass
-
-    return await save_jobs(parsed_jobs)
+    return {
+        "title": title[:200],
+        "company": clean_company[:150],
+        "country": resolved_country,
+        "location": clean_location[:150],
+        "salary": (salary or "Negotiable").strip()[:100],
+        "contact": (contact or "").strip()[:150],
+        "url": url[:500],
+        "source": (source or "")[:100],
+    }
 
 
-async def get_jobs(
-    search: Optional[str] = None,
-    country: Optional[str] = None,
-    limit: int = 50,
-) -> List[Dict]:
-    if pool is None:
-        await init_db()
+async def fetch_arbeitnow(
+    client: httpx.AsyncClient, limit: int = 25
+) -> list[dict[str, str]]:
+    """Pulls jobs with strong Germany/Europe coverage from Arbeitnow public JSON feed."""
+    url = "https://www.arbeitnow.com/api/job-board-api"
+    resp = await client.get(url, timeout=15)
+    resp.raise_for_status()
+    payload = resp.json()
 
-    conditions = ["1=1"]
-    params = []
-    idx = 1
+    jobs: list[dict[str, str]] = []
+    for item in payload.get("data", [])[:limit]:
+        loc = item.get("location") or ("Remote" if item.get("remote") else "Europe")
+        job = normalize_job(
+            title=item.get("title", ""),
+            company=item.get("company_name", ""),
+            location=loc,
+            url=item.get("url", ""),
+            salary="See listing",
+            country=detect_country(
+                loc, fallback="Germany" if "germany" in loc.lower() else "Europe"
+            ),
+            source="Arbeitnow",
+        )
+        if job:
+            jobs.append(job)
+    return jobs
 
-    if search:
-        conditions.append(f"(LOWER(title) LIKE ${idx} OR LOWER(company) LIKE ${idx} OR LOWER(location) LIKE ${idx})")
-        params.append(f"%{search.lower()}%")
-        idx += 1
 
-    if country and country.lower() != "all":
-        conditions.append(f"LOWER(country) LIKE ${idx}")
-        params.append(f"%{country.lower()}%")
-        idx += 1
+async def fetch_remoteok(
+    client: httpx.AsyncClient, limit: int = 25
+) -> list[dict[str, str]]:
+    """Pulls international/remote roles from RemoteOK public JSON feed."""
+    url = "https://remoteok.com/api"
+    resp = await client.get(url, timeout=15)
+    resp.raise_for_status()
+    rows = resp.json()
 
-    params.append(limit)
-    query = f"""
-        SELECT id, title, company, country, location, salary, job_type, contact, url, source
-        FROM jobs
-        WHERE {' AND '.join(conditions)}
-        ORDER BY id DESC
-        LIMIT ${idx}
-    """
+    jobs: list[dict[str, str]] = []
+    for item in rows:
+        if not isinstance(item, dict) or not item.get("position"):
+            continue
+        loc = item.get("location") or "Worldwide / Europe"
+        sal_min = item.get("salary_min")
+        sal_max = item.get("salary_max")
+        if sal_min and sal_max:
+            salary = f"${sal_min:,} - ${sal_max:,}"
+        else:
+            salary = "Negotiable"
 
-    async with pool.acquire() as conn:
-        rows = await conn.fetch(query, *params)
-        return [dict(row) for row in rows]
+        job = normalize_job(
+            title=item.get("position", ""),
+            company=item.get("company", ""),
+            location=loc,
+            url=item.get("url") or item.get("apply_url") or "",
+            salary=salary,
+            country=detect_country(loc, fallback="Europe"),
+            source="RemoteOK",
+        )
+        if job:
+            jobs.append(job)
+        if len(jobs) >= limit:
+            break
+    return jobs
+
+
+async def fetch_rss_feed(
+    client: httpx.AsyncClient,
+    feed_url: str,
+    default_country: str,
+    source_name: str,
+    limit: int = 20,
+) -> list[dict[str, str]]:
+    """Generic async RSS/Atom parser for country or niche job feeds."""
+    resp = await client.get(feed_url, timeout=15)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "xml")
+
+    entries = soup.find_all(["item", "entry"])[:limit]
+    jobs: list[dict[str, str]] = []
+    for entry in entries:
+        title_el = entry.find("title")
+        link_el = entry.find("link")
+        desc_el = entry.find(["description", "summary", "content"])
+
+        title = title_el.get_text(" ", strip=True) if title_el else ""
+        link = ""
+        if link_el:
+            link = (link_el.get("href") or link_el.get_text(strip=True) or "").strip()
+
+        summary_text = desc_el.get_text(" ", strip=True) if desc_el else ""
+        detected = detect_country(f"{title} {summary_text}", fallback=default_country)
+
+        job = normalize_job(
+            title=title,
+            company=source_name,
+            location=detected,
+            url=urljoin(feed_url, link) if link else "",
+            salary="See listing",
+            country=detected,
+            source=source_name,
+        )
+        if job:
+            jobs.append(job)
+    return jobs
+
+
+async def fetch_html_links(
+    client: httpx.AsyncClient,
+    page_url: str,
+    link_selector: str,
+    default_country: str,
+    source_name: str,
+    limit: int = 20,
+) -> list[dict[str, str]]:
+    """Generic async HTML parser for job listing pages using a CSS selector."""
+    resp = await client.get(page_url, timeout=15)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "html.parser")
+
+    anchors = soup.select(link_selector)[:limit]
+    jobs: list[dict[str, str]] = []
+    for a in anchors:
+        title = a.get_text(" ", strip=True)
+        href = (a.get("href") or "").strip()
+        full_url = urljoin(page_url, href) if href else ""
+        detected = detect_country(title, fallback=default_country)
+
+        job = normalize_job(
+            title=title,
+            company=source_name,
+            location=detected,
+            url=full_url,
+            salary="See listing",
+            country=detected,
+            source=source_name,
+        )
+        if job:
+            jobs.append(job)
+    return jobs
+
+
+# Мўлжалдаги давлатлар (Германия, Польша, Чехия, Литва, Нидерландия ва бошқалар) учун
+# ҳақиқий RSS/JSON/HTML манбаларингизни шу рўйхатга қўшинг:
+RSS_SOURCES: list[dict[str, str]] = [
+    # Мисол:
+    # {"url": "https://example.de/jobs.rss", "country": "Germany", "source": "DE Feed"},
+    # {"url": "https://example.pl/jobs.rss", "country": "Poland", "source": "PL Feed"},
+    # {"url": "https://example.cz/jobs.rss", "country": "Czech", "source": "CZ Feed"},
+    # {"url": "https://example.lt/jobs.rss", "country": "Lithuania", "source": "LT Feed"},
+    # {"url": "https://example.nl/jobs.rss", "country": "Netherlands", "source": "NL Feed"},
+]
+
+
+async def collect_all_jobs(
+    countries: list[str] | None = None,
+    limit_per_source: int = 25,
+) -> list[dict[str, Any]]:
+    """Runs all job fetchers concurrently, deduplicates by URL, and filters by country if given."""
+    limits = httpx.Limits(max_keepalive_connections=10, max_connections=20)
+    async with httpx.AsyncClient(
+        headers=HEADERS, follow_redirects=True, limits=limits
+    ) as client:
+        tasks = [
+            fetch_arbeitnow(client, limit=limit_per_source),
+            fetch_remoteok(client, limit=limit_per_source),
+        ]
+        for src in RSS_SOURCES:
+            tasks.append(
+                fetch_rss_feed(
+                    client,
+                    feed_url=src["url"],
+                    default_country=src["country"],
+                    source_name=src["source"],
+                    limit=limit_per_source,
+                )
+            )
+
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    seen_urls: set[str] = set()
+    all_jobs: list[dict[str, Any]] = []
+    allowed = {c.lower() for c in countries} if countries else None
+
+    for res in results:
+        if isinstance(res, Exception):
+            # Манба вақтинча ишламаса ёки тармоқ хатоси бўлса, қолганларини тўхтатмайди
+            continue
+        for job in res:
+            if job["url"] in seen_urls:
+                continue
+            if allowed and job["country"].lower() not in allowed:
+                continue
+            seen_urls.add(job["url"])
+            all_jobs.append(job)
+
+    return all_jobs
+
+
+if __name__ == "__main__":
+    target_countries = ["Germany", "Poland", "Czech", "Lithuania", "Netherlands", "Europe"]
+    found_jobs = asyncio.run(collect_all_jobs(countries=target_countries, limit_per_source=15))
+    print(f"Топилган вакансиялар сони: {len(found_jobs)}")
+    for j in found_jobs[:10]:
+        print(f"[{j['country']}] {j['title']} — {j['company']} ({j['url']})")
