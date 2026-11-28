@@ -1,6 +1,7 @@
-aiogram>=3.0.0
+Aiogram>=3.0.0
 fastapi
 uvicorn
 asyncpg
 pydantic
 aiohttp
+httpx
