@@ -36,13 +36,18 @@ def _next_id() -> int:
     return val
 
 
-def is_admin_header(x_admin_id: Optional[str]) -> bool:
-    if not x_admin_id or not ADMIN_IDS:
-        return False
+def require_admin(x_admin_id: Optional[str]) -> int:
+    if not ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Админлар рўйхати созланмаган (ADMIN_IDS)")
+    if not x_admin_id:
+        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
     try:
-        return int(x_admin_id.strip()) in ADMIN_IDS
+        uid = int(x_admin_id.strip())
     except ValueError:
-        return False
+        raise HTTPException(status_code=403, detail="Нотўғри админ ID")
+    if uid not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
+    return uid
 
 
 def _to_moderation_item(item: Dict[str, Any], default_source: str = "parser") -> Dict[str, Any]:
@@ -107,17 +112,26 @@ async def run_bot() -> None:
         print("[Bot warning]: BOT_TOKEN киритилмаган, бот ишга тушмади.")
         return
     bot = Bot(token=BOT_TOKEN)
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
     bot_task = asyncio.create_task(run_bot())
-    yield
-    bot_task.cancel()
-    await close_db()
+    try:
+        yield
+    finally:
+        bot_task.cancel()
+        try:
+            await bot_task
+        except asyncio.CancelledError:
+            pass
+        await close_db()
 
 
 app = FastAPI(title="Europe Jobs Mini App", lifespan=lifespan)
@@ -176,8 +190,7 @@ async def api_parse_jobs(
     target: str = Query(default="admin"),
     x_admin_id: Optional[str] = Header(default=None),
 ):
-    if ADMIN_IDS and x_admin_id and not is_admin_header(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
+    require_admin(x_admin_id)
 
     parsed_items = await parse_foreign_jobs(limit=limit)
     seen = {
@@ -197,6 +210,7 @@ async def api_parse_jobs(
             item["status"] = "approved"
             APPROVED_JOBS.insert(0, item)
             await save_jobs([item])
+            added += 1
         else:
             PENDING_JOBS.insert(0, item)
             added += 1
@@ -213,8 +227,7 @@ async def api_admin_jobs(
     status: str = Query(default="pending"),
     x_admin_id: Optional[str] = Header(default=None),
 ):
-    if not is_admin_header(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
+    require_admin(x_admin_id)
 
     if status == "pending":
         return {"jobs": PENDING_JOBS}
@@ -228,8 +241,7 @@ async def api_admin_approve_job(
     job_id: int,
     x_admin_id: Optional[str] = Header(default=None),
 ):
-    if not is_admin_header(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
+    require_admin(x_admin_id)
 
     target: Optional[Dict[str, Any]] = None
     for idx, j in enumerate(PENDING_JOBS):
@@ -252,8 +264,7 @@ async def api_admin_delete_job(
     x_admin_id: Optional[str] = Header(default=None),
 ):
     global PENDING_JOBS, APPROVED_JOBS
-    if not is_admin_header(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ рухсати йўқ")
+    require_admin(x_admin_id)
 
     PENDING_JOBS = [j for j in PENDING_JOBS if j.get("id") != job_id]
     APPROVED_JOBS = [j for j in APPROVED_JOBS if j.get("id") != job_id]
