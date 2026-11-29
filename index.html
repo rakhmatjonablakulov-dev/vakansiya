@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Europe & Foreign Jobs Mini App</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src='//libtl.com/sdk.js' data-zone='12375500' data-sdk='show_12375500'></script>
+  <script src="//libtl.com/sdk.js" data-zone="12375500" data-sdk="show_12375500"></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -179,7 +179,7 @@
           <option value="all">🌍 Барча давлатлар (Европа)</option>
           <option value="Germany">🇩🇪 Германия (Germany)</option>
           <option value="Poland">🇵🇱 Польша (Poland)</option>
-          <option value="Czech">🇨🇿 Чехия (Czech Republic)</option>
+          <option value="Czech Republic">🇨🇿 Чехия (Czech Republic)</option>
           <option value="Lithuania">🇱🇹 Литва (Lithuania)</option>
           <option value="Netherlands">🇳🇱 Нидерландия (Netherlands)</option>
           <option value="United Kingdom">🇬🇧 Буюк Британия (UK)</option>
@@ -284,9 +284,7 @@
         if (result && typeof result.then === "function") {
           await result;
         }
-      } catch (e) {
-        // Реклама юкланмаса ёки ёпилса ҳам фойдаланувчи вакансияларни кўра олсин
-      }
+      } catch (e) {}
     }
 
     async function refreshJobsWithAd() {
@@ -405,7 +403,7 @@
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, company, country, location, salary, contact, source: "direct" })
+          body: JSON.stringify({ title, company, country, location, salary, contact, source: "employer_miniapp" })
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -415,6 +413,7 @@
         document.getElementById("empSalary").value = "";
         document.getElementById("empContact").value = "";
 
+        alert("Эълон юборилди! Админ тасдиқлагач рўйхатда кўринади.");
         switchTab("seeker");
       } catch (e) {
         alert("Эълонни сақлашда хатолик юз берди.");
