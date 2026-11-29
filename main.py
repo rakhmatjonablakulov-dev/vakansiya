@@ -17,7 +17,12 @@ from parsing import close_db, get_jobs, init_db, parse_foreign_jobs, save_jobs
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "")
-MONETAG_ZONE_ID = os.getenv("MONETAG_ZONE_ID", "12197315")
+
+# Monetag созламалари (12375500 / show_12375500)
+MONETAG_ZONE_ID = os.getenv("MONETAG_ZONE_ID", "12375500").strip()
+MONETAG_SDK_NAME = os.getenv("MONETAG_SDK_NAME", f"show_{MONETAG_ZONE_ID}").strip()
+MONETAG_SCRIPT_SRC = os.getenv("MONETAG_SCRIPT_SRC", "//libtl.com/sdk.js").strip()
+
 JOOBLE_API_KEY = os.getenv("JOOBLE_API_KEY", "").strip()
 
 ADMIN_IDS = {
@@ -279,7 +284,11 @@ async def serve_index() -> FileResponse:
 
 @app.get("/api/config")
 async def get_config():
-    return {"monetag_zone_id": MONETAG_ZONE_ID}
+    return {
+        "monetag_zone_id": MONETAG_ZONE_ID,
+        "monetag_sdk_name": MONETAG_SDK_NAME,
+        "monetag_script_src": MONETAG_SCRIPT_SRC,
+    }
 
 
 @app.get("/api/jobs")
@@ -290,7 +299,6 @@ async def api_list_jobs(
     cis_only: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
 ):
-    # Тасдиқланган эълонлар + (агар базада approved эълонлар бўлса)
     db_jobs = await get_jobs(search=None, country=None, limit=limit)
     combined: List[Dict[str, Any]] = list(APPROVED_JOBS)
 
@@ -341,7 +349,6 @@ async def api_list_jobs(
 
 @app.post("/api/jobs")
 async def api_create_job(payload: JobCreate):
-    # Иш берувчи эълони ҳам модерация (pending) рўйхатига тушади
     mod_item = _normalize_to_moderation_item(
         {
             "title": payload.title.strip(),
@@ -394,7 +401,6 @@ async def api_parse_jobs(
             PENDING_JOBS.insert(0, item)
             added_to_pending += 1
 
-    # Агар тасдиқланган базага ҳам ёзиш керак бўлса, фақат approved қилинганлар юборилади
     return {
         "status": "ok",
         "target": target,
@@ -459,7 +465,6 @@ async def api_admin_approve_job(
 
     APPROVED_JOBS.insert(0, target_item)
 
-    # Агар базага (PostgreSQL) ҳам сақлаш керак бўлса:
     await save_jobs(
         [
             {
