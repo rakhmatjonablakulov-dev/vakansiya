@@ -5,9 +5,15 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
 
 import aiohttp
-from aiogram import Bot, Dispatcher
-from aiogram.filters import CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command, CommandStart
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
+)
 from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -17,6 +23,7 @@ from parsing import close_db, get_jobs, init_db, parse_foreign_jobs, save_jobs
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 # Monetag созламалари (12375500 / show_12375500)
 MONETAG_ZONE_ID = os.getenv("MONETAG_ZONE_ID", "12375500").strip()
@@ -94,7 +101,11 @@ def _next_id() -> int:
     return val
 
 
-def is_admin(x_admin_id: Optional[str]) -> bool:
+def is_admin_user(user_id: Optional[int]) -> bool:
+    return bool(user_id and ADMIN_IDS and user_id in ADMIN_IDS)
+
+
+def is_admin_header(x_admin_id: Optional[str]) -> bool:
     if not x_admin_id or not ADMIN_IDS:
         return False
     try:
@@ -202,178 +213,11 @@ async def fetch_jooble_jobs(
     return results
 
 
-dp = Dispatcher()
-
-
-@dp.message(CommandStart())
-async def cmd_start(message: Message) -> None:
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="🚀 Иш топиш / Эълон бериш (Mini App)",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                )
-            ]
-        ]
-    )
-    await message.answer(
-        "🌍 <b>Европа ва Хорижий Ишлар Платформаси</b>\n\n"
-        "• Иш қидирувчилар учун: Европа давлатларидаги сараланган вакансиялар (UZ / KZ / TJ / KG ва МДҲ).\n"
-        "• Иш берувчилар учун: вакансия жойлаштириш.\n\n"
-        "Барча хизматлардан фойдаланиш учун қуйидаги тугма орқали <b>Mini App</b>'ни очинг 👇",
-        parse_mode="HTML",
-        reply_markup=kb,
-    )
-
-
-async def run_bot() -> None:
-    if not BOT_TOKEN:
-        return
-    bot = Bot(token=BOT_TOKEN)
-    await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    await init_db()
-    bot_task = asyncio.create_task(run_bot())
-    yield
-    bot_task.cancel()
-    await close_db()
-
-
-app = FastAPI(title="Europe Jobs Mini App", lifespan=lifespan)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-class JobCreate(BaseModel):
-    title: str
-    company: str
-    country: str = "Europe"
-    location: str
-    salary: str = "Kelishiladi"
-    job_type: str = "Full-time"
-    contact: str = ""
-    url: str = ""
-
-
-class AdminJobApprove(BaseModel):
-    title: str
-    company: str
-    country: str = "Europe"
-    location: str
-    salary: str = "Келишилади"
-    job_type: str = "Full-time"
-    contact: str = ""
-    url: str = ""
-    cis_fit: bool = True
-
-
-@app.get("/")
-async def serve_index() -> FileResponse:
-    return FileResponse("index.html")
-
-
-@app.get("/api/config")
-async def get_config():
-    return {
-        "monetag_zone_id": MONETAG_ZONE_ID,
-        "monetag_sdk_name": MONETAG_SDK_NAME,
-        "monetag_script_src": MONETAG_SCRIPT_SRC,
-    }
-
-
-@app.get("/api/jobs")
-async def api_list_jobs(
-    search: Optional[str] = Query(default=None),
-    country: Optional[str] = Query(default=None),
-    source: Optional[str] = Query(default=None),
-    cis_only: bool = Query(default=False),
-    limit: int = Query(default=50, ge=1, le=200),
-):
-    db_jobs = await get_jobs(search=None, country=None, limit=limit)
-    combined: List[Dict[str, Any]] = list(APPROVED_JOBS)
-
-    existing_keys = {
-        (str(j.get("title", "")).lower(), str(j.get("url", "")).lower())
-        for j in combined
-    }
-    for dj in db_jobs:
-        if str(dj.get("status", "approved")).lower() == "approved":
-            key = (str(dj.get("title", "")).lower(), str(dj.get("url", "")).lower())
-            if key not in existing_keys:
-                item = dict(dj)
-                if "cis_fit" not in item:
-                    fit = evaluate_cis_fit(
-                        item.get("title", ""),
-                        item.get("company", ""),
-                        item.get("location", ""),
-                    )
-                    item["cis_fit"] = fit["cis_fit"]
-                    item["cis_note"] = fit["cis_note"]
-                combined.append(item)
-                existing_keys.add(key)
-
-    if country and country != "all":
-        c_low = country.lower()
-        combined = [j for j in combined if c_low in str(j.get("country", "")).lower()]
-
-    if source and source != "all":
-        s_low = source.lower()
-        combined = [j for j in combined if s_low in str(j.get("source", "")).lower()]
-
-    if cis_only:
-        combined = [j for j in combined if bool(j.get("cis_fit"))]
-
-    if search:
-        q_low = search.lower()
-        combined = [
-            j
-            for j in combined
-            if q_low in str(j.get("title", "")).lower()
-            or q_low in str(j.get("company", "")).lower()
-            or q_low in str(j.get("location", "")).lower()
-        ]
-
-    sliced = combined[:limit]
-    return {"count": len(sliced), "jobs": sliced}
-
-
-@app.post("/api/jobs")
-async def api_create_job(payload: JobCreate):
-    mod_item = _normalize_to_moderation_item(
-        {
-            "title": payload.title.strip(),
-            "company": payload.company.strip(),
-            "country": payload.country.strip() or "Europe",
-            "location": payload.location.strip(),
-            "salary": payload.salary.strip() or "Келишилади",
-            "job_type": payload.job_type.strip() or "Full-time",
-            "contact": payload.contact.strip(),
-            "url": payload.url.strip(),
-            "source": "employer_miniapp",
-        },
-        default_source="employer_miniapp",
-    )
-    PENDING_JOBS.insert(0, mod_item)
-    return {"status": "pending", "job": mod_item}
-
-
-@app.post("/api/parse")
-async def api_parse_jobs(
-    limit: int = Query(default=30, ge=1, le=100),
-    target: str = Query(default="admin"),
-):
+async def run_parse_core(limit: int = 30, target: str = "admin") -> Dict[str, Any]:
     parsed_raw = await parse_foreign_jobs(limit=limit)
-    jooble_items = await fetch_jooble_jobs(limit_per_country=max(2, limit // len(EUROPE_COUNTRIES)))
+    jooble_items = await fetch_jooble_jobs(
+        limit_per_country=max(2, limit // len(EUROPE_COUNTRIES))
+    )
 
     added_to_pending = 0
     seen_titles = {
@@ -410,30 +254,7 @@ async def api_parse_jobs(
     }
 
 
-@app.get("/api/admin/jobs")
-async def api_admin_jobs(
-    status: str = Query(default="pending"),
-    x_admin_id: Optional[str] = Header(default=None),
-):
-    if not is_admin(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ ҳуқуқи йўқ")
-
-    if status == "approved":
-        return {"jobs": APPROVED_JOBS}
-    if status == "all":
-        return {"jobs": PENDING_JOBS + APPROVED_JOBS}
-    return {"jobs": PENDING_JOBS}
-
-
-@app.post("/api/admin/jobs/{job_id}/approve")
-async def api_admin_approve_job(
-    job_id: int,
-    payload: AdminJobApprove,
-    x_admin_id: Optional[str] = Header(default=None),
-):
-    if not is_admin(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ ҳуқуқи йўқ")
-
+async def approve_job_core(job_id: int, updates: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     target_item: Optional[Dict[str, Any]] = None
     for idx, j in enumerate(PENDING_JOBS):
         if j.get("id") == job_id:
@@ -443,21 +264,22 @@ async def api_admin_approve_job(
     if target_item is None:
         raise HTTPException(status_code=404, detail="Вакансия топилмади")
 
+    upd = updates or {}
+    cis_fit = bool(upd.get("cis_fit", target_item.get("cis_fit", True)))
+
     target_item.update(
         {
-            "title": payload.title.strip(),
-            "company": payload.company.strip(),
-            "country": payload.country.strip() or "Europe",
-            "location": payload.location.strip(),
-            "salary": payload.salary.strip() or "Келишилади",
-            "job_type": payload.job_type.strip() or "Full-time",
-            "contact": payload.contact.strip(),
-            "url": payload.url.strip(),
-            "cis_fit": bool(payload.cis_fit),
+            "title": str(upd.get("title", target_item["title"])).strip(),
+            "company": str(upd.get("company", target_item["company"])).strip(),
+            "country": str(upd.get("country", target_item["country"])).strip() or "Europe",
+            "location": str(upd.get("location", target_item["location"])).strip(),
+            "salary": str(upd.get("salary", target_item["salary"])).strip() or "Келишилади",
+            "job_type": str(upd.get("job_type", target_item["job_type"])).strip() or "Full-time",
+            "contact": str(upd.get("contact", target_item["contact"])).strip(),
+            "url": str(upd.get("url", target_item["url"])).strip(),
+            "cis_fit": cis_fit,
             "cis_note": (
-                "✅ UZ / KZ / TJ / KG ва МДҲ учун мос"
-                if payload.cis_fit
-                else "Европа / бошқа"
+                "✅ UZ / KZ / TJ / KG ва МДҲ учун мос" if cis_fit else "Европа / бошқа"
             ),
             "status": "approved",
         }
@@ -484,15 +306,60 @@ async def api_admin_approve_job(
     return {"status": "ok", "job": target_item}
 
 
-@app.delete("/api/admin/jobs/{job_id}")
-async def api_admin_delete_job(
-    job_id: int,
-    x_admin_id: Optional[str] = Header(default=None),
-):
-    if not is_admin(x_admin_id):
-        raise HTTPException(status_code=403, detail="Админ ҳуқуқи йўқ")
-
+async def delete_job_core(job_id: int) -> Dict[str, Any]:
     global PENDING_JOBS, APPROVED_JOBS
     PENDING_JOBS = [j for j in PENDING_JOBS if j.get("id") != job_id]
     APPROVED_JOBS = [j for j in APPROVED_JOBS if j.get("id") != job_id]
     return {"status": "ok"}
+
+
+# --- TELEGRAM BOT (/start ва /admin) ---
+
+def admin_menu_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🔄 Парс (Админга)", callback_data="adm:parse"),
+                InlineKeyboardButton(text="📂 Манбалар / Вакансиялар", callback_data="adm:sources"),
+            ],
+            [
+                InlineKeyboardButton(text="⏳ Кутилаётганлар", callback_data="adm:pending"),
+                InlineKeyboardButton(text="✅ Тасдиқланганлар", callback_data="adm:approved"),
+            ],
+        ]
+    )
+
+
+def admin_job_kb(job_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="✅ Иловага ўтказиш", callback_data=f"adm:approve:{job_id}"),
+                InlineKeyboardButton(text="❌ Ўчириш", callback_data=f"adm:reject:{job_id}"),
+            ]
+        ]
+    )
+
+
+dp = Dispatcher()
+
+
+@dp.message(CommandStart())
+async def cmd_start(message: Message) -> None:
+    rows: List[List[InlineKeyboardButton]] = []
+    if WEBAPP_URL:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="🚀 Иш топиш / Эълон бериш (Mini App)",
+                    web_app=WebAppInfo(url=WEBAPP_URL),
+                )
+            ]
+        )
+    kb = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+    await message.answer(
+        "🌍 <b>Европа ва Хорижий Ишлар Платформаси</b>\n\n"
+        "• Иш қидирувчилар учун: Европа давлатларидаги сараланган вакансиялар (UZ / KZ / TJ / KG ва МДҲ).\n"
+        "• Иш берувчилар учун: вакансия жойлаштириш.\n\n"
+        "Барча хизматлардан фойдаланиш учун қуйидаги тугма орқали <b>Mini App
