@@ -14,6 +14,7 @@
       --muted: #94a3b8;
       --primary: #3b82f6;
       --success: #10b981;
+      --danger: #ef4444;
       --border: #334155;
     }
     * { box-sizing: border-box; }
@@ -131,6 +132,12 @@
     }
     .job-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .job-meta { font-size: 13px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
     .apply-btn {
       display: inline-block;
       padding: 8px 12px;
@@ -141,6 +148,21 @@
       font-weight: 600;
       border: none;
       cursor: pointer;
+    }
+    .delete-btn {
+      display: inline-block;
+      padding: 8px 12px;
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .delete-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     .hidden { display: none; }
     .form-group { margin-bottom: 10px; }
@@ -236,19 +258,24 @@
       tg.expand();
     }
 
+    const currentUserId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
+    let isAdminUser = false;
+
     let monetagZoneId = "12375500";
     let monetagFnName = "show_12375500";
     let sdkReadyPromise = null;
 
-    function initMonetag() {
+    function initAppConfig() {
       sdkReadyPromise = (async () => {
         try {
-          const res = await fetch("/api/config");
+          const headers = currentUserId ? { "X-Admin-Id": currentUserId } : {};
+          const res = await fetch("/api/config", { headers });
           if (res.ok) {
             const cfg = await res.json();
             if (cfg.monetag_zone_id) {
               monetagZoneId = String(cfg.monetag_zone_id).trim();
             }
+            isAdminUser = Boolean(cfg.is_admin);
           }
         } catch (e) {}
 
@@ -293,7 +320,9 @@
       const oldText = btn.textContent;
       btn.textContent = "⏳ Реклама...";
       try {
-        await showMonetagAd();
+        if (!isAdminUser) {
+          await showMonetagAd();
+        }
       } finally {
         btn.textContent = oldText;
         btn.disabled = false;
@@ -324,6 +353,9 @@
     }
 
     async function loadJobs() {
+      if (sdkReadyPromise) {
+        await sdkReadyPromise;
+      }
       const search = encodeURIComponent(document.getElementById("searchInput").value.trim());
       const country = encodeURIComponent(document.getElementById("countrySelect").value);
       const cisOnly = document.getElementById("cisOnlyFilter").checked;
@@ -349,8 +381,9 @@
 
         container.innerHTML = jobs.map(job => {
           const isJooble = (job.source || "").toLowerCase() === "jooble" || (job.url || "").includes("jooble.org");
+          const hasId = job.id !== undefined && job.id !== null;
           return `
-            <div class="card">
+            <div class="card" id="job-card-${escapeHtml(job.id ?? "")}">
               <div class="badges-row">
                 <span class="badge">${escapeHtml(job.country)}</span>
                 ${isJooble ? `<span class="badge badge-jooble">🌐 Jooble</span>` : ""}
@@ -363,15 +396,54 @@
                 💰 ${escapeHtml(job.salary)}
                 ${job.contact ? `<br/>📞 Алоқа: <b>${escapeHtml(job.contact)}</b>` : ""}
               </div>
-              ${job.url
-                ? `<button class="apply-btn" onclick="openJobUrl('${escapeHtml(job.url)}')">${isJooble ? "🌐 Jooble'да кўриш" : "🔗 Вакансияга ўтиш"}</button>`
-                : ""
-              }
+              <div class="card-actions">
+                ${job.url
+                  ? `<button class="apply-btn" onclick="openJobUrl('${escapeHtml(job.url)}')">${isJooble ? "🌐 Jooble'да кўриш" : "🔗 Вакансияга ўтиш"}</button>`
+                  : ""
+                }
+                ${isAdminUser && hasId
+                  ? `<button class="delete-btn" onclick="deleteJobAsAdmin(${Number(job.id)}, this)">🗑 Ўчириш</button>`
+                  : ""
+                }
+              </div>
             </div>
           `;
         }).join("");
       } catch (e) {
         container.innerHTML = "<p style='color:#f87171;'>Маълумот юклашда хатолик юз берди.</p>";
+      }
+    }
+
+    async function deleteJobAsAdmin(jobId, btnEl) {
+      if (!isAdminUser || !currentUserId) return;
+      if (!confirm("Ушбу вакансияни иловадан бутунлай ўчирасизми?")) return;
+
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "⏳ Ўчирилмоқда...";
+      }
+
+      try {
+        const res = await fetch(`/api/admin/jobs/${jobId}`, {
+          method: "DELETE",
+          headers: {
+            "X-Admin-Id": currentUserId
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const card = document.getElementById(`job-card-${jobId}`);
+        if (card) {
+          card.remove();
+        } else {
+          await loadJobs();
+        }
+      } catch (e) {
+        alert("Вакансияни ўчиришда хатолик юз берди.");
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = "🗑 Ўчириш";
+        }
       }
     }
 
@@ -399,7 +471,9 @@
       const btn = document.getElementById("submitJobBtn");
       btn.disabled = true;
       try {
-        await showMonetagAd();
+        if (!isAdminUser) {
+          await showMonetagAd();
+        }
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -430,7 +504,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    initMonetag();
+    initAppConfig();
     loadJobs();
   </script>
 </body>
