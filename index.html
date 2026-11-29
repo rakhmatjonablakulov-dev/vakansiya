@@ -14,8 +14,6 @@
       --muted: #94a3b8;
       --primary: #3b82f6;
       --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
       --border: #334155;
     }
     * { box-sizing: border-box; }
@@ -35,12 +33,12 @@
     .header h1 { font-size: 18px; margin: 0; }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
       margin-bottom: 14px;
     }
     .tab-btn {
-      padding: 9px 6px;
+      padding: 10px 8px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -80,13 +78,6 @@
     }
     .btn-success {
       background: var(--success);
-      border: none;
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-danger {
-      background: var(--danger);
       border: none;
       color: #fff;
       font-weight: 600;
@@ -138,7 +129,6 @@
     }
     .hidden { display: none; }
     .form-group { margin-bottom: 10px; }
-    .form-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
     .check-row {
       display: flex;
       align-items: center;
@@ -154,13 +144,11 @@
 
   <div class="header">
     <h1>🌍 Europe & Foreign Jobs</h1>
-    <button id="refreshBtn" class="btn-primary" style="padding:7px 10px; font-size:12px;" onclick="runParseWithAd()">🔄 Парс (Админга)</button>
   </div>
 
   <div class="tabs">
     <button id="tabSeeker" class="tab-btn active" onclick="switchTab('seeker')">🔍 Ишчи</button>
     <button id="tabEmployer" class="tab-btn" onclick="switchTab('employer')">🏢 Берувчи</button>
-    <button id="tabAdmin" class="tab-btn" onclick="switchTab('admin')">🛡️ Админ</button>
   </div>
 
   <!-- ИШ ҚИДИРУВЧИ БЎЛИМИ -->
@@ -180,11 +168,6 @@
           <option value="Netherlands">🇳🇱 Нидерландия (Netherlands)</option>
           <option value="United Kingdom">🇬🇧 Буюк Британия (UK)</option>
           <option value="Europe">🇪🇺 Бошқа Европа давлатлари</option>
-        </select>
-        <select id="sourceSelect" onchange="loadJobs()" style="max-width: 145px;">
-          <option value="all">📂 Барча манба</option>
-          <option value="jooble">🌐 Jooble</option>
-          <option value="direct">🏢 Тўғридан-тўғри</option>
         </select>
       </div>
       <label class="check-row" style="margin-bottom:0;">
@@ -230,33 +213,12 @@
     </div>
   </div>
 
-  <!-- АДМИН МОДЕРАЦИЯ БЎЛИМИ -->
-  <div id="adminSection" class="hidden">
-    <div class="card" style="margin-bottom:12px;">
-      <div style="font-size:13px; color:var(--muted); margin-bottom:8px;">
-        Парсердан келган вакансиялар шу ерда йиғилади. Матнни ўзингиз тўғрилаб, <b>«Иловага ўтказиш»</b> орқали чиқарасиз.
-      </div>
-      <div class="row">
-        <select id="adminStatusSelect" onchange="loadAdminJobs()">
-          <option value="pending">⏳ Кутилаётганлар (Парсер / Янги)</option>
-          <option value="approved">✅ Иловада чиққанлар</option>
-          <option value="all">📋 Барчаси</option>
-        </select>
-        <button class="btn-primary" onclick="loadAdminJobs()">Янгилаш</button>
-      </div>
-    </div>
-
-    <div id="adminJobsContainer">Админ рўйхати юкланмоқда...</div>
-  </div>
-
   <script>
     const tg = window.Telegram?.WebApp;
     if (tg) {
       tg.ready();
       tg.expand();
     }
-
-    const tgUserId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
 
     let monetagZoneId = "12375500";
     let monetagFnName = "show_12375500";
@@ -293,35 +255,16 @@
       return sdkReadyPromise;
     }
 
-    async function showMonetagAd() {
-      try {
-        if (sdkReadyPromise) {
-          await sdkReadyPromise;
-        }
-        if (monetagFnName && typeof window[monetagFnName] === "function") {
-          await window[monetagFnName]();
-        }
-      } catch (err) {
-        console.log("Ad skipped or unavailable:", err);
-      }
-    }
-
     function switchTab(tab) {
       const seekerSec = document.getElementById("seekerSection");
       const employerSec = document.getElementById("employerSection");
-      const adminSec = document.getElementById("adminSection");
-
       const tabSeeker = document.getElementById("tabSeeker");
       const tabEmployer = document.getElementById("tabEmployer");
-      const tabAdmin = document.getElementById("tabAdmin");
 
       seekerSec.classList.add("hidden");
       employerSec.classList.add("hidden");
-      adminSec.classList.add("hidden");
-
       tabSeeker.classList.remove("active");
       tabEmployer.classList.remove("active");
-      tabAdmin.classList.remove("active");
 
       if (tab === "seeker") {
         seekerSec.classList.remove("hidden");
@@ -330,35 +273,24 @@
       } else if (tab === "employer") {
         employerSec.classList.remove("hidden");
         tabEmployer.classList.add("active");
-      } else if (tab === "admin") {
-        adminSec.classList.remove("hidden");
-        tabAdmin.classList.add("active");
-        loadAdminJobs();
       }
     }
 
     async function loadJobs() {
       const search = encodeURIComponent(document.getElementById("searchInput").value.trim());
       const country = encodeURIComponent(document.getElementById("countrySelect").value);
-      const source = document.getElementById("sourceSelect").value;
       const cisOnly = document.getElementById("cisOnlyFilter").checked;
       const container = document.getElementById("jobsContainer");
       container.innerHTML = "<p style='color:#94a3b8;'>Юкланмоқда...</p>";
 
       try {
         const res = await fetch(
-          `/api/jobs?search=${search}&country=${country}&source=${encodeURIComponent(source)}&cis_only=${cisOnly}`
+          `/api/jobs?search=${search}&country=${country}&source=all&cis_only=${cisOnly}`
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
         let jobs = data.jobs || [];
-
-        if (source === "jooble") {
-          jobs = jobs.filter(j => (j.source || "").toLowerCase() === "jooble" || (j.url || "").includes("jooble.org"));
-        } else if (source === "direct") {
-          jobs = jobs.filter(j => (j.source || "").toLowerCase() !== "jooble" && !(j.url || "").includes("jooble.org"));
-        }
         if (cisOnly) {
           jobs = jobs.filter(j => Boolean(j.cis_fit));
         }
@@ -396,152 +328,11 @@
       }
     }
 
-    async function loadAdminJobs() {
-      const status = document.getElementById("adminStatusSelect").value;
-      const container = document.getElementById("adminJobsContainer");
-      container.innerHTML = "<p style='color:#94a3b8;'>Юкланмоқда...</p>";
-
-      try {
-        const res = await fetch(`/api/admin/jobs?status=${encodeURIComponent(status)}`, {
-          headers: { "X-Admin-Id": tgUserId }
-        });
-        if (res.status === 403) {
-          container.innerHTML = "<p style='color:#f87171;'>⛔ Бу бўлим фақат админ учун. ADMIN_IDS рўйхатига Telegram ID'ингизни қўшинг.</p>";
-          return;
-        }
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const jobs = data.jobs || [];
-
-        if (jobs.length === 0) {
-          container.innerHTML = "<p style='color:#94a3b8;'>Ҳозирча бу ҳолатда вакансия йўқ. Юқоридаги <b>🔄 Парс</b> орқали янгиларини тортиб олинг.</p>";
-          return;
-        }
-
-        container.innerHTML = jobs.map(job => `
-          <div class="card" id="admin-card-${job.id}">
-            <div class="badges-row">
-              <span class="badge">${escapeHtml(job.source || "parser")}</span>
-              <span class="badge badge-cis">${escapeHtml(job.cis_note || (job.cis_fit ? "🇺🇿🇰🇿🇹🇯🇰🇬 МДҲ мос" : "Текшириш керак"))}</span>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Сарлавҳа (матнни таҳрирланг)</label>
-              <input id="edit-title-${job.id}" type="text" value="${escapeAttr(job.title)}" />
-            </div>
-
-            <div class="row form-group">
-              <div>
-                <label class="form-label">Компания</label>
-                <input id="edit-company-${job.id}" type="text" value="${escapeAttr(job.company)}" />
-              </div>
-              <div>
-                <label class="form-label">Давлат</label>
-                <input id="edit-country-${job.id}" type="text" value="${escapeAttr(job.country)}" />
-              </div>
-            </div>
-
-            <div class="row form-group">
-              <div>
-                <label class="form-label">Манзил / Шаҳар</label>
-                <input id="edit-location-${job.id}" type="text" value="${escapeAttr(job.location)}" />
-              </div>
-              <div>
-                <label class="form-label">Маош</label>
-                <input id="edit-salary-${job.id}" type="text" value="${escapeAttr(job.salary || "Келишилади")}" />
-              </div>
-            </div>
-
-            <div class="form-group">
-              <label class="form-label">Алоқа ёки ҳавола</label>
-              <input id="edit-contact-${job.id}" type="text" value="${escapeAttr(job.contact || job.url || "")}" />
-            </div>
-
-            <label class="check-row">
-              <input id="edit-cis-${job.id}" type="checkbox" ${job.cis_fit ? "checked" : ""} />
-              <span>UZ / KZ / TJ / KG ва МДҲ фуқароларига мос</span>
-            </label>
-
-            <div class="row">
-              <button class="btn-success" style="flex:1;" onclick="approveJob(${job.id}, '${escapeAttr(job.url || "")}')">
-                ✅ Иловага ўтказиш
-              </button>
-              <button class="btn-danger" onclick="rejectJob(${job.id})">
-                ❌ Ўчириш
-              </button>
-            </div>
-          </div>
-        `).join("");
-      } catch (e) {
-        container.innerHTML = "<p style='color:#f87171;'>Админ вакансияларини юклашда хатолик.</p>";
-      }
-    }
-
-    async function approveJob(jobId, originalUrl) {
-      const payload = {
-        title: document.getElementById(`edit-title-${jobId}`).value.trim(),
-        company: document.getElementById(`edit-company-${jobId}`).value.trim(),
-        country: document.getElementById(`edit-country-${jobId}`).value.trim(),
-        location: document.getElementById(`edit-location-${jobId}`).value.trim(),
-        salary: document.getElementById(`edit-salary-${jobId}`).value.trim() || "Келишилади",
-        contact: document.getElementById(`edit-contact-${jobId}`).value.trim(),
-        url: originalUrl,
-        cis_fit: document.getElementById(`edit-cis-${jobId}`).checked
-      };
-
-      try {
-        const res = await fetch(`/api/admin/jobs/${jobId}/approve`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Admin-Id": tgUserId
-          },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        document.getElementById(`admin-card-${jobId}`)?.remove();
-      } catch (e) {
-        alert("Иловага ўтказишда хатолик юз берди.");
-      }
-    }
-
-    async function rejectJob(jobId) {
-      try {
-        const res = await fetch(`/api/admin/jobs/${jobId}`, {
-          method: "DELETE",
-          headers: { "X-Admin-Id": tgUserId }
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        document.getElementById(`admin-card-${jobId}`)?.remove();
-      } catch (e) {
-        alert("Ўчиришда хатолик юз берди.");
-      }
-    }
-
     function openJobUrl(url) {
       if (tg && tg.openLink) {
         tg.openLink(url);
       } else {
         window.open(url, "_blank", "noopener,noreferrer");
-      }
-    }
-
-    async function runParseWithAd() {
-      const btn = document.getElementById("refreshBtn");
-      btn.disabled = true;
-      try {
-        await showMonetagAd();
-        // Парсер натижасига target=admin берилади — ишчига эмас, админ модерациясига тушади
-        const res = await fetch("/api/parse?limit=30&sources=jooble,default&region=europe&target=admin", {
-          method: "POST",
-          headers: { "X-Admin-Id": tgUserId }
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        switchTab("admin");
-      } catch (e) {
-        alert("Парсерни ишга туширишда хатолик юз берди.");
-      } finally {
-        btn.disabled = false;
       }
     }
 
@@ -588,10 +379,6 @@
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
-    }
-
-    function escapeAttr(str) {
-      return escapeHtml(str).replace(/'/g, "&#39;");
     }
 
     initMonetag();
