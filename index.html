@@ -29,6 +29,7 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 12px;
+      gap: 8px;
     }
     .header h1 { font-size: 18px; margin: 0; }
     .tabs {
@@ -75,6 +76,20 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+    }
+    .btn-refresh {
+      background: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      padding: 9px 12px;
+    }
+    .btn-refresh:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
     .btn-success {
       background: var(--success);
@@ -144,6 +159,7 @@
 
   <div class="header">
     <h1>🌍 Europe & Foreign Jobs</h1>
+    <button id="refreshJobsBtn" class="btn-refresh" onclick="refreshJobsWithAd()">🔄 Янгилаш</button>
   </div>
 
   <div class="tabs">
@@ -255,6 +271,39 @@
       return sdkReadyPromise;
     }
 
+    async function showMonetagAd() {
+      if (sdkReadyPromise) {
+        await sdkReadyPromise;
+      }
+      const adFn = window[monetagFnName] || window.show_12375500;
+      if (typeof adFn !== "function") {
+        return;
+      }
+      try {
+        const result = adFn();
+        if (result && typeof result.then === "function") {
+          await result;
+        }
+      } catch (e) {
+        // Реклама юкланмаса ёки ёпилса ҳам фойдаланувчи вакансияларни кўра олсин
+      }
+    }
+
+    async function refreshJobsWithAd() {
+      const btn = document.getElementById("refreshJobsBtn");
+      btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = "⏳ Реклама...";
+      try {
+        await showMonetagAd();
+      } finally {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }
+      switchTab("seeker");
+      await loadJobs();
+    }
+
     function switchTab(tab) {
       const seekerSec = document.getElementById("seekerSection");
       const employerSec = document.getElementById("employerSection");
@@ -352,6 +401,7 @@
       const btn = document.getElementById("submitJobBtn");
       btn.disabled = true;
       try {
+        await showMonetagAd();
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
