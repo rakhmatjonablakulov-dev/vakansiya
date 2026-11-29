@@ -79,6 +79,31 @@ def _to_moderation_item(item: Dict[str, Any], default_source: str = "parser") ->
     }
 
 
+async def _delete_job_from_db(job: Dict[str, Any]) -> None:
+    """Удаляет вакансию из PostgreSQL (если пул подключён), чтобы не оставалась в /api/jobs."""
+    import parsing
+
+    if parsing._POOL is None:
+        return
+    try:
+        async with parsing._POOL.acquire() as conn:
+            if isinstance(job.get("id"), int):
+                await conn.execute(
+                    "DELETE FROM jobs WHERE id = $1 OR (LOWER(title) = LOWER($2) AND LOWER(location) = LOWER($3))",
+                    job["id"],
+                    str(job.get("title", "")),
+                    str(job.get("location", "")),
+                )
+            else:
+                await conn.execute(
+                    "DELETE FROM jobs WHERE LOWER(title) = LOWER($1) AND LOWER(location) = LOWER($2)",
+                    str(job.get("title", "")),
+                    str(job.get("location", "")),
+                )
+    except Exception as exc:
+        print(f"[DB delete warning]: {exc}")
+
+
 dp = Dispatcher()
 dp.include_router(admin_router)
 
@@ -121,7 +146,10 @@ async def run_bot() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global APPROVED_JOBS
     await init_db()
+    existing = await get_jobs(limit=200)
+    APPROVED_JOBS = [dict(j, status="approved") for j in existing]
     bot_task = asyncio.create_task(run_bot())
     try:
         yield
@@ -190,6 +218,7 @@ async def api_parse_jobs(
     target: str = Query(default="admin"),
     x_admin_id: Optional[str] = Header(default=None),
 ):
+    global APPROVED_JOBS
     require_admin(x_admin_id)
 
     parsed_items = await parse_foreign_jobs(limit=limit)
@@ -208,12 +237,15 @@ async def api_parse_jobs(
 
         if target == "approved":
             item["status"] = "approved"
-            APPROVED_JOBS.insert(0, item)
             await save_jobs([item])
             added += 1
         else:
             PENDING_JOBS.insert(0, item)
             added += 1
+
+    if target == "approved" and added > 0:
+        existing = await get_jobs(limit=200)
+        APPROVED_JOBS = [dict(j, status="approved") for j in existing]
 
     return {
         "status": "ok",
@@ -241,6 +273,7 @@ async def api_admin_approve_job(
     job_id: int,
     x_admin_id: Optional[str] = Header(default=None),
 ):
+    global APPROVED_JOBS
     require_admin(x_admin_id)
 
     target: Optional[Dict[str, Any]] = None
@@ -253,8 +286,9 @@ async def api_admin_approve_job(
         raise HTTPException(status_code=404, detail="Вакансия топилмади")
 
     target["status"] = "approved"
-    APPROVED_JOBS.insert(0, target)
     await save_jobs([target])
+    existing = await get_jobs(limit=200)
+    APPROVED_JOBS = [dict(j, status="approved") for j in existing]
     return {"status": "ok", "job": target}
 
 
@@ -266,6 +300,11 @@ async def api_admin_delete_job(
     global PENDING_JOBS, APPROVED_JOBS
     require_admin(x_admin_id)
 
+    removed_items = [j for j in PENDING_JOBS + APPROVED_JOBS if j.get("id") == job_id]
     PENDING_JOBS = [j for j in PENDING_JOBS if j.get("id") != job_id]
     APPROVED_JOBS = [j for j in APPROVED_JOBS if j.get("id") != job_id]
+
+    for item in removed_items:
+        await _delete_job_from_db(item)
+
     return {"status": "ok"}
