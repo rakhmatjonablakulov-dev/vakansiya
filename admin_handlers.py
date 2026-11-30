@@ -1,9 +1,15 @@
+
+
 import os
 
 from aiogram import Router, F
+from aiogram.types import (
+    Message,
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+)
 from aiogram.filters import Command
-from aiogram.types import Message, CallbackQuery
-from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from parsing import (
     get_jobs,
@@ -11,8 +17,6 @@ from parsing import (
     save_jobs,
     approve_job,
     reject_job,
-    delete_job,
-    evaluate_cis_fit,
 )
 
 router = Router()
@@ -24,69 +28,74 @@ ADMIN_IDS = {
 }
 
 
-def is_admin(uid: int) -> bool:
-    return uid in ADMIN_IDS
+def is_admin(user_id):
+    return user_id in ADMIN_IDS
 
 
-def admin_keyboard():
-    kb = InlineKeyboardBuilder()
-
-    kb.button(text="🔎 Парсинг вакансий", callback_data="admin_parse")
-    kb.button(text="⏳ На модерации", callback_data="admin_pending")
-    kb.button(text="✅ Одобренные", callback_data="admin_approved")
-    kb.adjust(1)
-
-    return kb.as_markup()
-
-
-def moderation_keyboard(job_id: int):
-    kb = InlineKeyboardBuilder()
-
-    kb.button(
-        text="✅ Одобрить",
-        callback_data=f"approve:{job_id}"
+def admin_menu():
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔎 Парсер",
+                    callback_data="admin_parse"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="⏳ Модерация",
+                    callback_data="admin_pending"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="✅ Одобренные",
+                    callback_data="admin_approved"
+                )
+            ],
+        ]
     )
 
-    kb.button(
-        text="❌ Удалить",
-        callback_data=f"reject:{job_id}"
+
+def job_keyboard(job_id):
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✅ Одобрить",
+                    callback_data=f"approve:{job_id}"
+                ),
+                InlineKeyboardButton(
+                    text="❌ Отклонить",
+                    callback_data=f"reject:{job_id}"
+                ),
+            ]
+        ]
     )
 
-    kb.adjust(2)
 
-    return kb.as_markup()
-
-
-def format_job(job: dict) -> str:
-    fit = job.get("cis_fit")
-
-    text = (
-        f"<b>{job.get('title', '')}</b>\n"
-        f"🏢 {job.get('company', '')}\n"
-        f"🌍 {job.get('country', '')}\n"
-        f"📍 {job.get('location', '')}\n"
-        f"💰 {job.get('salary', 'Келишилади')}\n"
-        f"🕒 {job.get('job_type', '')}\n"
+def format_job(job):
+    return (
+        f"🆔 {job.get('id', '-')}\n"
+        f"💼 {job.get('title', '-')}\n"
+        f"🏢 {job.get('company', '-')}\n"
+        f"🌍 {job.get('country', '-')}\n"
+        f"📍 {job.get('location', '-')}\n"
+        f"💰 {job.get('salary', '-')}\n"
+        f"🕒 {job.get('job_type', '-')}\n"
+        f"🔗 {job.get('url', '-')}\n\n"
+        f"📝 {job.get('description', '')[:2500]}"
     )
-
-    if fit:
-        text += f"🌐 CIS: {job.get('cis_note', '')}\n"
-
-    if job.get("url"):
-        text += f"\n🔗 {job['url']}"
-
-    return text
 
 
 @router.message(Command("admin"))
-async def admin_menu(message: Message):
+async def admin_command(message: Message):
     if not is_admin(message.from_user.id):
         return
 
     await message.answer(
-        "⚙️ <b>Админ-панель</b>",
-        parse_mode="HTML",
-        reply_markup=admin_keyboard()
+        "⚙️ Админ панель",
+        reply_markup=admin_menu()
     )
 
 
@@ -95,7 +104,10 @@ async def pending_command(message: Message):
     if not is_admin(message.from_user.id):
         return
 
-    jobs = await get_jobs(status="pending", limit=50)
+    jobs = await get_jobs(
+        limit=20,
+        status="pending",
+    )
 
     if not jobs:
         await message.answer("⏳ Нет вакансий на модерации")
@@ -104,8 +116,7 @@ async def pending_command(message: Message):
     for job in jobs:
         await message.answer(
             format_job(job),
-            parse_mode="HTML",
-            reply_markup=moderation_keyboard(job["id"])
+            reply_markup=job_keyboard(job["id"])
         )
 
 
@@ -114,37 +125,36 @@ async def approved_command(message: Message):
     if not is_admin(message.from_user.id):
         return
 
-    jobs = await get_jobs(status="approved", limit=50)
+    jobs = await get_jobs(
+        limit=20,
+        status="approved",
+    )
 
     if not jobs:
         await message.answer("Нет одобренных вакансий")
         return
 
     for job in jobs:
-        await message.answer(
-            format_job(job),
-            parse_mode="HTML"
-        )
+        await message.answer(format_job(job))
 
 
 @router.callback_query(F.data == "admin_pending")
 async def show_pending(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
-    jobs = await get_jobs(status="pending", limit=50)
+    jobs = await get_jobs(limit=20, status="pending")
 
     if not jobs:
-        await callback.message.answer("⏳ Нет вакансий на модерации")
+        await callback.message.answer("Нет вакансий на модерации")
         await callback.answer()
         return
 
     for job in jobs:
         await callback.message.answer(
             format_job(job),
-            parse_mode="HTML",
-            reply_markup=moderation_keyboard(job["id"])
+            reply_markup=job_keyboard(job["id"])
         )
 
     await callback.answer()
@@ -153,26 +163,18 @@ async def show_pending(callback: CallbackQuery):
 @router.callback_query(F.data == "admin_approved")
 async def show_approved(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
-    jobs = await get_jobs(status="approved", limit=50)
+    jobs = await get_jobs(limit=20, status="approved")
 
     if not jobs:
         await callback.message.answer("Нет одобренных вакансий")
-    else:
-        for job in jobs:
-            kb = InlineKeyboardBuilder()
-            kb.button(
-                text="🗑 Удалить",
-                callback_data=f"delete:{job['id']}"
-            )
+        await callback.answer()
+        return
 
-            await callback.message.answer(
-                format_job(job),
-                parse_mode="HTML",
-                reply_markup=kb.as_markup()
-            )
+    for job in jobs:
+        await callback.message.answer(format_job(job))
 
     await callback.answer()
 
@@ -180,92 +182,75 @@ async def show_approved(callback: CallbackQuery):
 @router.callback_query(F.data == "admin_parse")
 async def parse_button(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
-    await callback.answer("Парсер запускается...")
+    await callback.answer("Парсер запущен")
+
+    await callback.message.answer("🔎 Ищу вакансии...")
 
     try:
-        parsed = await parse_foreign_jobs(limit=30)
-
-        added = 0
-
-        for raw in parsed:
-            fit = evaluate_cis_fit(
-                raw.get("title", ""),
-                raw.get("company", ""),
-                raw.get("location", ""),
-                raw.get("description", "")
-            )
-
-            raw["cis_fit"] = fit["cis_fit"]
-            raw["cis_note"] = fit["cis_note"]
-
-            await save_jobs([raw], status="pending")
-            added += 1
+        jobs = await parse_foreign_jobs(limit=30)
+        added = await save_jobs(jobs, status="pending")
 
         await callback.message.answer(
-            f"🔎 Парсер завершён.\n"
-            f"Получено вакансий: {len(parsed)}\n"
-            f"Обработано: {added}\n\n"
-            f"Нажми ⏳ На модерации."
+            f"🔎 Найдено: {len(jobs)}\n"
+            f"➕ Добавлено: {added}\n"
+            f"⏳ На модерации: {added}",
+            reply_markup=admin_menu()
         )
 
-    except Exception as exc:
+    except Exception as e:
         await callback.message.answer(
-            f"Ошибка парсинга: {exc}"
+            f"Ошибка парсера: {str(e)[:1000]}"
         )
 
 
 @router.callback_query(F.data.startswith("approve:"))
-async def approve_button(callback: CallbackQuery):
+async def approve_callback(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
     job_id = int(callback.data.split(":")[1])
 
-    ok = await approve_job(job_id)
+    result = await approve_job(job_id)
 
-    if ok:
-        await callback.message.edit_reply_markup(reply_markup=None)
-        await callback.message.answer("✅ Вакансия одобрена")
+    if result:
+        await callback.message.edit_reply_markup(
+            reply_markup=None
+        )
+        await callback.message.answer(
+            f"✅ Вакансия #{job_id} одобрена"
+        )
+        await callback.answer("Одобрено")
     else:
-        await callback.message.answer("Вакансия не найдена")
-
-    await callback.answer()
+        await callback.answer(
+            "Вакансия уже обработана",
+            show_alert=True
+        )
 
 
 @router.callback_query(F.data.startswith("reject:"))
-async def reject_button(callback: CallbackQuery):
+async def reject_callback(callback: CallbackQuery):
     if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
+        await callback.answer("Нет доступа", show_alert=True)
         return
 
     job_id = int(callback.data.split(":")[1])
 
-    ok = await reject_job(job_id)
+    result = await reject_job(job_id)
 
-    if ok:
-        await callback.message.edit_reply_markup(reply_markup=None)
-        await callback.message.answer("❌ Вакансия удалена")
+    if result:
+        await callback.message.edit_reply_markup(
+            reply_markup=None
+        )
+        await callback.message.answer(
+            f"❌ Вакансия #{job_id} удалена"
+        )
+        await callback.answer("Удалено")
     else:
-        await callback.message.answer("Вакансия не найдена")
-
-    await callback.answer()
-
-
-@router.callback_query(F.data.startswith("delete:"))
-async def delete_button(callback: CallbackQuery):
-    if not is_admin(callback.from_user.id):
-        await callback.answer("Доступ запрещён", show_alert=True)
-        return
-
-    job_id = int(callback.data.split(":")[1])
-
-    await delete_job(job_id)
-
-    await callback.message.edit_reply_markup(reply_markup=None)
-    await callback.message.answer("🗑 Вакансия удалена")
-
-    await callback.answer()
+        await callback.answer(
+            "Вакансия уже обработана",
+            show_alert=True
+        )
