@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
-MONETAG_ZONE_ID = os.getenv("MONETAG_ZONE_ID", "").strip()
+MONETAG_ZONE_ID = (os.getenv("MONETAG_ZONE_ID") or "12388911").strip()
 
 ADMIN_IDS = {
     int(x.strip())
