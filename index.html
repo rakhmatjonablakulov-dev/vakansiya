@@ -54,6 +54,10 @@
       color: #fff;
       border-color: var(--primary);
     }
+    .tab-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
     .filters {
       display: flex;
       flex-direction: column;
@@ -176,12 +180,12 @@
 
   <div class="header">
     <h1>🌍 Europe & Foreign Jobs</h1>
-    <button id="refreshJobsBtn" class="btn-refresh" onclick="refreshJobsWithAd()">🔄 Янгилаш</button>
+    <button id="refreshJobsBtn" class="btn-refresh" onclick="openJobsWithAd('refreshJobsBtn')">🔄 Янгилаш</button>
   </div>
 
   <div class="tabs">
-    <button id="tabSeeker" class="tab-btn active" onclick="switchTab('seeker')">🔍 Ишчи</button>
-    <button id="tabEmployer" class="tab-btn" onclick="switchTab('employer')">🏢 Берувчи</button>
+    <button id="tabSeeker" class="tab-btn active" onclick="openJobsWithAd('tabSeeker')">🔍 Ишчи</button>
+    <button id="tabEmployer" class="tab-btn" onclick="switchTab('employer')">🏢 Иш берувчи</button>
   </div>
 
   <!-- ИШ ҚИДИРУВЧИ БЎЛИМИ -->
@@ -189,7 +193,7 @@
     <div class="filters">
       <div class="row">
         <input id="searchInput" type="text" placeholder="Касб, компания (мас. Driver, Қурувчи)..." />
-        <button class="btn-primary" onclick="loadJobs()">Қидириш</button>
+        <button id="searchJobsBtn" class="btn-primary" onclick="openJobsWithAd('searchJobsBtn')">Қидириш</button>
       </div>
       <div class="row">
         <select id="countrySelect" onchange="loadJobs()">
@@ -212,7 +216,9 @@
       </label>
     </div>
 
-    <div id="jobsContainer">Юкланмоқда...</div>
+    <div id="jobsContainer">
+      <p style="color:#94a3b8;">Вакансияларни кўриш учун <b>«🔄 Янгилаш»</b> ёки <b>«🔍 Ишчи»</b> тугмасини босинг.</p>
+    </div>
   </div>
 
   <!-- ИШ БЕРУВЧИ БЎЛИМИ -->
@@ -261,6 +267,7 @@
 
     const currentUserId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
     let isAdminUser = false;
+    let jobsUnlocked = false;
 
     let monetagZoneId = "12375500";
     let monetagFnName = "show_12375500";
@@ -315,19 +322,26 @@
       } catch (e) {}
     }
 
-    async function refreshJobsWithAd() {
-      const btn = document.getElementById("refreshJobsBtn");
-      btn.disabled = true;
-      const oldText = btn.textContent;
-      btn.textContent = "⏳ Реклама...";
-      try {
-        if (!isAdminUser) {
-          await showMonetagAd();
-        }
-      } finally {
-        btn.textContent = oldText;
-        btn.disabled = false;
+    // Янгилаш, Ишчи ва Қидириш тугмалари: аввал Monetag реклама, сўнг вакансиялар
+    async function openJobsWithAd(triggerBtnId) {
+      const btn = triggerBtnId ? document.getElementById(triggerBtnId) : null;
+      const oldText = btn ? btn.textContent : "";
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "⏳ Реклама...";
       }
+
+      try {
+        await showMonetagAd();
+      } finally {
+        if (btn) {
+          btn.textContent = oldText;
+          btn.disabled = false;
+        }
+      }
+
+      jobsUnlocked = true;
       switchTab("seeker");
       await loadJobs();
     }
@@ -346,7 +360,6 @@
       if (tab === "seeker") {
         seekerSec.classList.remove("hidden");
         tabSeeker.classList.add("active");
-        loadJobs();
       } else if (tab === "employer") {
         employerSec.classList.remove("hidden");
         tabEmployer.classList.add("active");
@@ -354,33 +367,47 @@
     }
 
     async function loadJobs() {
+      const container = document.getElementById("jobsContainer");
+      if (!jobsUnlocked) {
+        container.innerHTML = "<p style='color:#94a3b8;'>Вакансияларни кўриш учун <b>«🔄 Янгилаш»</b> ёки <b>«🔍 Ишчи»</b> тугмасини босинг.</p>";
+        return;
+      }
+
       if (sdkReadyPromise) {
         await sdkReadyPromise;
       }
       const search = encodeURIComponent(document.getElementById("searchInput").value.trim());
       const country = encodeURIComponent(document.getElementById("countrySelect").value);
       const cisOnly = document.getElementById("cisOnlyFilter").checked;
-      const container = document.getElementById("jobsContainer");
       container.innerHTML = "<p style='color:#94a3b8;'>Юкланмоқда...</p>";
 
       try {
         const res = await fetch(
-          `/api/jobs?search=${search}&country=${country}&cis_only=${cisOnly}`
+          `/api/jobs?search=${search}&country=${country}&cis_only=${cisOnly}&approved_only=true`
         );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
-        // Мини иловада фақат тасдиқланган (approved) ва парсинг қилинмаган эълонлар кўринади
-        let jobs = (data.jobs || []).filter(
-          j => !["parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"].includes(String(j.source || "").toLowerCase())
-        );
+        // Парсинг вакансиялар аввало админ панелга боради; мини-иловада фақат админ тасдиқлаган эълонлар кўринади
+        const parserSources = ["parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble", "rss", "auto"];
+        let jobs = (data.jobs || []).filter(j => {
+          const src = String(j.source || "").toLowerCase();
+          const status = String(j.status || "").toLowerCase();
+          const isApprovedFlag = j.approved === true || status === "approved";
+          const isNotPending = status !== "pending" && status !== "rejected";
+
+          if (parserSources.includes(src)) {
+            return isApprovedFlag;
+          }
+          return isNotPending;
+        });
 
         if (cisOnly) {
           jobs = jobs.filter(j => Boolean(j.cis_fit));
         }
 
         if (jobs.length === 0) {
-          container.innerHTML = "<p style='color:#94a3b8;'>Тасдиқланган вакансиялар топилмади.</p>";
+          container.innerHTML = "<p style='color:#94a3b8;'>Админ тасдиқлаган вакансиялар ҳозирча мавжуд эмас.</p>";
           return;
         }
 
@@ -474,9 +501,7 @@
       const btn = document.getElementById("submitJobBtn");
       btn.disabled = true;
       try {
-        if (!isAdminUser) {
-          await showMonetagAd();
-        }
+        await showMonetagAd();
         const res = await fetch("/api/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -508,7 +533,6 @@
     }
 
     initAppConfig();
-    loadJobs();
   </script>
 </body>
 </html>
