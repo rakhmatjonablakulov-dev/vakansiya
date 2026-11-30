@@ -1,31 +1,35 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from admin_handlers import router as admin_router
-
 from parsing import (
+    approve_job,
     close_db,
+    delete_job,
     evaluate_cis_fit,
     get_jobs,
     init_db,
     parse_foreign_jobs,
-    save_jobs,
-    delete_job,
-    approve_job,
     reject_job,
+    save_jobs,
 )
 
-from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+FAVICON_PATH = STATIC_DIR / "favicon.ico"
+INDEX_PATH = BASE_DIR / "index.html"
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
@@ -72,7 +76,7 @@ async def cmd_start(message: Message):
         rows.append([
             InlineKeyboardButton(
                 text="🚀 Открыть приложение",
-                web_app=WebAppInfo(url=WEBAPP_URL)
+                web_app=WebAppInfo(url=WEBAPP_URL),
             )
         ])
 
@@ -84,7 +88,7 @@ async def cmd_start(message: Message):
         "Работодатели также могут отправлять объявления.\n\n"
         "Нажмите кнопку ниже:",
         parse_mode="HTML",
-        reply_markup=kb
+        reply_markup=kb,
     )
 
 
@@ -98,6 +102,10 @@ async def run_bot():
     try:
         await bot.delete_webhook(drop_pending_updates=True)
         await dp.start_polling(bot)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        print(f"[Bot] Ошибка polling: {exc}")
     finally:
         await bot.session.close()
 
@@ -107,7 +115,6 @@ async def lifespan(app: FastAPI):
     await init_db()
 
     bot_task = None
-
     if BOT_TOKEN:
         bot_task = asyncio.create_task(run_bot())
 
@@ -133,6 +140,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 class JobCreate(BaseModel):
     title: str
@@ -155,12 +165,18 @@ def prepare_job(data: dict, status: str = "pending") -> dict:
         title,
         company,
         location,
-        str(data.get("description", ""))
+        str(data.get("description", "")),
     )
 
-    # Мини иловадан юборилган эълонлар ҳамиша employer_miniapp сифатида келади
     raw_source = str(data.get("source") or "employer_miniapp")
-    if status == "pending" and raw_source not in ("employer_miniapp", "parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"):
+    if status == "pending" and raw_source not in (
+        "employer_miniapp",
+        "parser",
+        "arbeitnow",
+        "arbeitnow_rss",
+        "remoteok",
+        "jooble",
+    ):
         raw_source = "employer_miniapp"
 
     return {
@@ -179,14 +195,23 @@ def prepare_job(data: dict, status: str = "pending") -> dict:
     }
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def index():
-    return FileResponse("index.html")
+    if INDEX_PATH.is_file():
+        return FileResponse(INDEX_PATH)
+    return Response(status_code=200)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 async def health():
     return {"status": "ok"}
+
+
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+async def favicon():
+    if FAVICON_PATH.is_file():
+        return FileResponse(FAVICON_PATH, media_type="image/x-icon")
+    return Response(status_code=204)
 
 
 @app.get("/api/config")
@@ -209,13 +234,13 @@ async def list_jobs(
         country=country,
         cis_only=cis_only,
         limit=limit,
-        status="approved"
+        status="approved",
     )
 
-    # Мини иловага парсинг вакансиялар чиқмайди
     parser_sources = {"parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"}
     filtered_jobs = [
-        job for job in jobs
+        job
+        for job in jobs
         if str(job.get("source") or "").lower() not in parser_sources
     ]
 
@@ -229,12 +254,11 @@ async def create_job(payload: JobCreate):
         data["source"] = "employer_miniapp"
 
     item = prepare_job(data, status="pending")
-
     await save_jobs([item], status="pending")
 
     return {
         "status": "ok",
-        "message": "Вакансия отправлена на модерацию"
+        "message": "Вакансия отправлена на модерацию",
     }
 
 
@@ -246,11 +270,9 @@ async def parse_jobs(
     require_admin(x_admin_id)
 
     parsed = await parse_foreign_jobs(limit=limit)
-
     added = 0
 
     for raw in parsed:
-        # Парсинг вакансиялар ҳар доим pending (модерацияга) тушади
         item = prepare_job(raw, status="pending")
         await save_jobs([item], status="pending")
         added += 1
@@ -259,7 +281,7 @@ async def parse_jobs(
         "status": "ok",
         "parsed": len(parsed),
         "processed": added,
-        "target": "pending"
+        "target": "pending",
     }
 
 
@@ -279,7 +301,6 @@ async def admin_jobs(
         return {"jobs": pending + approved}
 
     jobs = await get_jobs(status=status, limit=200)
-
     return {"jobs": jobs}
 
 
@@ -291,7 +312,6 @@ async def admin_approve(
     require_admin(x_admin_id)
 
     ok = await approve_job(job_id)
-
     if not ok:
         raise HTTPException(404, "Вакансия не найдена или уже одобрена")
 
@@ -306,7 +326,6 @@ async def admin_reject(
     require_admin(x_admin_id)
 
     ok = await reject_job(job_id)
-
     if not ok:
         raise HTTPException(404, "Вакансия не найдена")
 
@@ -321,5 +340,4 @@ async def admin_delete(
     require_admin(x_admin_id)
 
     await delete_job(job_id)
-
     return {"status": "ok"}
