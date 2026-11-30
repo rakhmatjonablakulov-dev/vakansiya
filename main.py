@@ -36,6 +36,15 @@ def _next_id() -> int:
     return val
 
 
+def is_admin_id(x_admin_id: Optional[str]) -> bool:
+    if not ADMIN_IDS or not x_admin_id:
+        return False
+    try:
+        return int(x_admin_id.strip()) in ADMIN_IDS
+    except ValueError:
+        return False
+
+
 def require_admin(x_admin_id: Optional[str]) -> int:
     if not ADMIN_IDS:
         raise HTTPException(status_code=403, detail="Админлар рўйхати созланмаган (ADMIN_IDS)")
@@ -79,22 +88,16 @@ def _to_moderation_item(item: Dict[str, Any], default_source: str = "parser") ->
     }
 
 
-async def _delete_job_from_db(job: Dict[str, Any]) -> None:
-    """Удаляет вакансию из PostgreSQL (если пул подключён), чтобы не оставалась в /api/jobs."""
+async def _delete_job_from_db_by_id_or_item(job_id: int, job: Optional[Dict[str, Any]] = None) -> None:
+    """Вакансияни PostgreSQL базасидан ID ёки title+location бўйича ўчиради."""
     import parsing
 
     if parsing._POOL is None:
         return
     try:
         async with parsing._POOL.acquire() as conn:
-            if isinstance(job.get("id"), int):
-                await conn.execute(
-                    "DELETE FROM jobs WHERE id = $1 OR (LOWER(title) = LOWER($2) AND LOWER(location) = LOWER($3))",
-                    job["id"],
-                    str(job.get("title", "")),
-                    str(job.get("location", "")),
-                )
-            else:
+            await conn.execute("DELETE FROM jobs WHERE id = $1", job_id)
+            if job:
                 await conn.execute(
                     "DELETE FROM jobs WHERE LOWER(title) = LOWER($1) AND LOWER(location) = LOWER($2)",
                     str(job.get("title", "")),
@@ -190,8 +193,11 @@ async def serve_index() -> FileResponse:
 
 
 @app.get("/api/config")
-async def get_config():
-    return {"monetag_zone_id": MONETAG_ZONE_ID}
+async def get_config(x_admin_id: Optional[str] = Header(default=None)):
+    return {
+        "monetag_zone_id": MONETAG_ZONE_ID,
+        "is_admin": is_admin_id(x_admin_id),
+    }
 
 
 @app.get("/api/jobs")
@@ -304,7 +310,13 @@ async def api_admin_delete_job(
     PENDING_JOBS = [j for j in PENDING_JOBS if j.get("id") != job_id]
     APPROVED_JOBS = [j for j in APPROVED_JOBS if j.get("id") != job_id]
 
-    for item in removed_items:
-        await _delete_job_from_db(item)
+    if removed_items:
+        for item in removed_items:
+            await _delete_job_from_db_by_id_or_item(job_id, item)
+    else:
+        await _delete_job_from_db_by_id_or_item(job_id, None)
+
+    existing = await get_jobs(limit=200)
+    APPROVED_JOBS = [dict(j, status="approved") for j in existing]
 
     return {"status": "ok"}
