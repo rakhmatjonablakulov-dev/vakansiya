@@ -1,356 +1,514 @@
-
-
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="uz">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Поиск работы</title>
-
-<style>
-* {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    font-family: Arial, sans-serif;
-    background: #f3f5f9;
-    color: #182233;
-}
-
-header {
-    background: #173b70;
-    color: white;
-    padding: 22px 16px;
-}
-
-header h1 {
-    margin: 0 0 8px;
-}
-
-header p {
-    margin: 0;
-    opacity: .85;
-}
-
-main {
-    max-width: 800px;
-    margin: auto;
-    padding: 15px;
-}
-
-.panel {
-    background: white;
-    border-radius: 14px;
-    padding: 15px;
-    margin-bottom: 15px;
-    box-shadow: 0 2px 8px #00000010;
-}
-
-input, select, textarea, button {
-    width: 100%;
-    padding: 12px;
-    border-radius: 10px;
-    border: 1px solid #d8deea;
-    margin-top: 8px;
-    font-size: 16px;
-}
-
-button {
-    border: 0;
-    background: #173b70;
-    color: white;
-    cursor: pointer;
-    font-weight: bold;
-}
-
-button:active {
-    opacity: .8;
-}
-
-.job {
-    background: white;
-    border-radius: 14px;
-    padding: 16px;
-    margin-bottom: 12px;
-    box-shadow: 0 2px 8px #00000010;
-}
-
-.job h3 {
-    margin-top: 0;
-}
-
-.meta {
-    color: #536175;
-    font-size: 14px;
-    line-height: 1.8;
-}
-
-.description {
-    margin: 12px 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.link {
-    display: inline-block;
-    background: #e8efff;
-    color: #173b70;
-    padding: 12px;
-    border-radius: 10px;
-    text-decoration: none;
-    font-weight: bold;
-    margin-top: 10px;
-}
-
-#message {
-    padding: 10px;
-    color: #173b70;
-}
-
-.hidden {
-    display: none;
-}
-
-small {
-    color: #64748b;
-}
-
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Europe & Foreign Jobs Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="//libtl.com/sdk.js" data-zone="12375500" data-sdk="show_12375500"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success: #10b981;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+    .header h1 { font-size: 18px; margin: 0; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .filters {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .row { display: flex; gap: 8px; }
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 14px;
+    }
+    input, select { width: 100%; }
+    .btn-primary {
+      background: var(--primary);
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-refresh {
+      background: #2563eb;
+      border: 1px solid #3b82f6;
+      color: #fff;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      padding: 9px 12px;
+    }
+    .btn-refresh:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .btn-success {
+      background: var(--success);
+      border: none;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+    .badges-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(59, 130, 246, 0.2);
+      color: #60a5fa;
+    }
+    .badge-cis {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fbbf24;
+      font-weight: 600;
+    }
+    .job-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .job-meta { font-size: 13px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+    .card-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .apply-btn {
+      display: inline-block;
+      padding: 8px 12px;
+      background: var(--primary);
+      color: #fff;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+    }
+    .delete-btn {
+      display: inline-block;
+      padding: 8px 12px;
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .delete-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .hidden { display: none; }
+    .form-group { margin-bottom: 10px; }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .check-row input[type="checkbox"] { width: auto; }
+  </style>
 </head>
-
 <body>
 
-<header>
-    <h1>💼 Поиск работы</h1>
-    <p>Вакансии в разных странах</p>
-</header>
+  <div class="header">
+    <h1>🌍 Europe & Foreign Jobs</h1>
+    <button id="refreshJobsBtn" class="btn-refresh" onclick="refreshJobsWithAd()">🔄 Янгилаш</button>
+  </div>
 
-<main>
+  <div class="tabs">
+    <button id="tabSeeker" class="tab-btn active" onclick="switchTab('seeker')">🔍 Ишчи</button>
+    <button id="tabEmployer" class="tab-btn" onclick="switchTab('employer')">🏢 Берувчи</button>
+  </div>
 
-    <div class="panel">
-        <input
-            id="search"
-            placeholder="🔎 Должность, компания..."
-        >
-
-        <select id="country">
-            <option value="all">🌍 Все страны</option>
-            <option value="Germany">🇩🇪 Германия</option>
-            <option value="Poland">🇵🇱 Польша</option>
-            <option value="Czech Republic">🇨🇿 Чехия</option>
-            <option value="Lithuania">🇱🇹 Литва</option>
-            <option value="Netherlands">🇳🇱 Нидерланды</option>
-            <option value="United Kingdom">🇬🇧 Великобритания</option>
-            <option value="Russia">🇷🇺 Россия</option>
-            <option value="Uzbekistan">🇺🇿 Узбекистан</option>
-            <option value="Kazakhstan">🇰🇿 Казахстан</option>
-            <option value="Europe">🇪🇺 Другие страны Европы</option>
+  <!-- ИШ ҚИДИРУВЧИ БЎЛИМИ -->
+  <div id="seekerSection">
+    <div class="filters">
+      <div class="row">
+        <input id="searchInput" type="text" placeholder="Касб, компания (мас. Driver, Қурувчи)..." />
+        <button class="btn-primary" onclick="loadJobs()">Қидириш</button>
+      </div>
+      <div class="row">
+        <select id="countrySelect" onchange="loadJobs()">
+          <option value="all">🌍 Барча давлатлар</option>
+          <option value="Uzbekistan">🇺🇿 Ўзбекистон (Uzbekistan)</option>
+          <option value="Russia">🇷🇺 Россия (Russia)</option>
+          <option value="Kazakhstan">🇰🇿 Қозоғистон (Kazakhstan)</option>
+          <option value="Germany">🇩🇪 Германия (Germany)</option>
+          <option value="Poland">🇵🇱 Польша (Poland)</option>
+          <option value="Czech Republic">🇨🇿 Чехия (Czech Republic)</option>
+          <option value="Lithuania">🇱🇹 Литва (Lithuania)</option>
+          <option value="Netherlands">🇳🇱 Нидерландия (Netherlands)</option>
+          <option value="United Kingdom">🇬🇧 Буюк Британия (UK)</option>
+          <option value="Europe">🇪🇺 Бошқа Европа давлатлари</option>
         </select>
-
-        <button onclick="loadJobs()">🔎 Найти</button>
+      </div>
+      <label class="check-row" style="margin-bottom:0;">
+        <input id="cisOnlyFilter" type="checkbox" onchange="loadJobs()" />
+        <span>🇺🇿🇰🇿🇹🇯🇰🇬 Фақат UZ / KZ / TJ / KG ва МДҲ фуқароларига мос эълонлар</span>
+      </label>
     </div>
 
-    <div id="message"></div>
+    <div id="jobsContainer">Юкланмоқда...</div>
+  </div>
 
-    <div id="jobs"></div>
-
-    <div class="panel">
-        <h2>📨 Добавить вакансию</h2>
-
-        <input id="title" placeholder="Название вакансии">
-        <input id="company" placeholder="Компания">
-        <input id="location" placeholder="Город">
-        <input id="salary" placeholder="Зарплата">
-        <input id="jobtype" placeholder="Тип работы">
-        <input id="contact" placeholder="Контакт (не обязательно)">
-        <input id="url" placeholder="Ссылка на вакансию">
-
-        <select id="submitCountry">
-            <option value="Germany">Германия</option>
-            <option value="Poland">Польша</option>
-            <option value="Czech Republic">Чехия</option>
-            <option value="Lithuania">Литва</option>
-            <option value="Netherlands">Нидерланды</option>
-            <option value="United Kingdom">Великобритания</option>
-            <option value="Russia">Россия</option>
-            <option value="Uzbekistan">Узбекистан</option>
-            <option value="Kazakhstan">Казахстан</option>
-            <option value="Europe">Другие страны Европы</option>
+  <!-- ИШ БЕРУВЧИ БЎЛИМИ -->
+  <div id="employerSection" class="hidden">
+    <div class="card">
+      <h3 style="margin-top:0;">➕ Янги вакансия жойлаштириш</h3>
+      <div class="form-group">
+        <input id="empTitle" type="text" placeholder="Вакансия номи (мас. Қурувчи / Ҳайдовчи / Developer)" />
+      </div>
+      <div class="form-group">
+        <input id="empCompany" type="text" placeholder="Компания ёки иш берувчи номи" />
+      </div>
+      <div class="form-group">
+        <select id="empCountry">
+          <option value="Uzbekistan">🇺🇿 Ўзбекистон (Uzbekistan)</option>
+          <option value="Russia">🇷🇺 Россия (Russia)</option>
+          <option value="Kazakhstan">🇰🇿 Қозоғистон (Kazakhstan)</option>
+          <option value="Germany">🇩🇪 Германия (Germany)</option>
+          <option value="Poland">🇵🇱 Польша (Poland)</option>
+          <option value="Czech Republic">🇨🇿 Чехия (Czech Republic)</option>
+          <option value="Lithuania">🇱🇹 Литва (Lithuania)</option>
+          <option value="Netherlands">🇳🇱 Нидерландия (Netherlands)</option>
+          <option value="United Kingdom">🇬🇧 Буюк Британия (UK)</option>
+          <option value="Europe">🇪🇺 Бошқа Европа давлати</option>
         </select>
-
-        <textarea
-            id="description"
-            rows="5"
-            placeholder="Описание вакансии"
-        ></textarea>
-
-        <button onclick="submitJob()">📨 Отправить</button>
-
-        <small>
-            Вакансия появится после проверки администратора.
-        </small>
+      </div>
+      <div class="form-group">
+        <input id="empLocation" type="text" placeholder="Шаҳар / Манзил (мас. Тошкент / Москва / Олмаота / Berlin)" />
+      </div>
+      <div class="form-group">
+        <input id="empSalary" type="text" placeholder="Маош (мас. €2,500 - €3,500 ёки $1,200)" />
+      </div>
+      <div class="form-group">
+        <input id="empContact" type="text" placeholder="Алоқа учун Telegram @username ёки телефон" />
+      </div>
+      <button id="submitJobBtn" class="btn-success" style="width:100%;" onclick="submitJobWithAd()">Эълонни жойлаш</button>
     </div>
+  </div>
 
-</main>
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
 
-<script>
+    const currentUserId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
+    let isAdminUser = false;
 
-const jobsContainer = document.getElementById("jobs");
-const message = document.getElementById("message");
+    let monetagZoneId = "12375500";
+    let monetagFnName = "show_12375500";
+    let sdkReadyPromise = null;
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, ch => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    }[ch]));
-}
+    function initAppConfig() {
+      sdkReadyPromise = (async () => {
+        try {
+          const headers = currentUserId ? { "X-Admin-Id": currentUserId } : {};
+          const res = await fetch("/api/config", { headers });
+          if (res.ok) {
+            const cfg = await res.json();
+            if (cfg.monetag_zone_id) {
+              monetagZoneId = String(cfg.monetag_zone_id).trim();
+            }
+            isAdminUser = Boolean(cfg.is_admin);
+          }
+        } catch (e) {}
 
-function safeURL(value) {
-    try {
-        const u = new URL(value);
-
-        if (u.protocol === "https:" || u.protocol === "http:") {
-            return u.href;
+        monetagFnName = `show_${monetagZoneId}`;
+        if (document.querySelector(`script[data-zone="${monetagZoneId}"]`)) {
+          return;
         }
 
-        return "";
-    } catch {
-        return "";
+        await new Promise((resolve) => {
+          const script = document.createElement("script");
+          script.src = "//libtl.com/sdk.js";
+          script.async = true;
+          script.setAttribute("data-zone", monetagZoneId);
+          script.setAttribute("data-sdk", monetagFnName);
+          script.onload = () => resolve();
+          script.onerror = () => resolve();
+          document.head.appendChild(script);
+        });
+      })();
+      return sdkReadyPromise;
     }
-}
 
-async function loadJobs() {
-    jobsContainer.innerHTML = "";
-    message.textContent = "Загрузка...";
+    async function showMonetagAd() {
+      if (sdkReadyPromise) {
+        await sdkReadyPromise;
+      }
+      const adFn = window[monetagFnName] || window.show_12375500;
+      if (typeof adFn !== "function") {
+        return;
+      }
+      try {
+        const result = adFn();
+        if (result && typeof result.then === "function") {
+          await result;
+        }
+      } catch (e) {}
+    }
 
-    const search = document.getElementById("search").value.trim();
-    const country = document.getElementById("country").value;
+    async function refreshJobsWithAd() {
+      const btn = document.getElementById("refreshJobsBtn");
+      btn.disabled = true;
+      const oldText = btn.textContent;
+      btn.textContent = "⏳ Реклама...";
+      try {
+        if (!isAdminUser) {
+          await showMonetagAd();
+        }
+      } finally {
+        btn.textContent = oldText;
+        btn.disabled = false;
+      }
+      switchTab("seeker");
+      await loadJobs();
+    }
 
-    const params = new URLSearchParams();
+    function switchTab(tab) {
+      const seekerSec = document.getElementById("seekerSection");
+      const employerSec = document.getElementById("employerSection");
+      const tabSeeker = document.getElementById("tabSeeker");
+      const tabEmployer = document.getElementById("tabEmployer");
 
-    if (search) params.set("search", search);
-    if (country !== "all") params.set("country", country);
+      seekerSec.classList.add("hidden");
+      employerSec.classList.add("hidden");
+      tabSeeker.classList.remove("active");
+      tabEmployer.classList.remove("active");
 
-    try {
-        const response = await fetch(
-            "/api/jobs?" + params.toString()
+      if (tab === "seeker") {
+        seekerSec.classList.remove("hidden");
+        tabSeeker.classList.add("active");
+        loadJobs();
+      } else if (tab === "employer") {
+        employerSec.classList.remove("hidden");
+        tabEmployer.classList.add("active");
+      }
+    }
+
+    async function loadJobs() {
+      if (sdkReadyPromise) {
+        await sdkReadyPromise;
+      }
+      const search = encodeURIComponent(document.getElementById("searchInput").value.trim());
+      const country = encodeURIComponent(document.getElementById("countrySelect").value);
+      const cisOnly = document.getElementById("cisOnlyFilter").checked;
+      const container = document.getElementById("jobsContainer");
+      container.innerHTML = "<p style='color:#94a3b8;'>Юкланмоқда...</p>";
+
+      try {
+        const res = await fetch(
+          `/api/jobs?search=${search}&country=${country}&cis_only=${cisOnly}`
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        // Мини иловада фақат тасдиқланган (approved) ва парсинг қилинмаган эълонлар кўринади
+        let jobs = (data.jobs || []).filter(
+          j => !["parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"].includes(String(j.source || "").toLowerCase())
         );
 
-        if (!response.ok) {
-            throw new Error("Ошибка сервера");
+        if (cisOnly) {
+          jobs = jobs.filter(j => Boolean(j.cis_fit));
         }
 
-        const jobs = await response.json();
-
-        message.textContent = "Найдено вакансий: " + jobs.length;
-
-        if (!jobs.length) {
-            jobsContainer.innerHTML =
-                "<div class='panel'>Вакансий пока нет.</div>";
-            return;
+        if (jobs.length === 0) {
+          container.innerHTML = "<p style='color:#94a3b8;'>Тасдиқланган вакансиялар топилмади.</p>";
+          return;
         }
 
-        for (const job of jobs) {
-            const card = document.createElement("div");
-            card.className = "job";
-
-            const link = safeURL(job.url);
-
-            card.innerHTML = `
-                <h3>${escapeHTML(job.title)}</h3>
-
-                <div class="meta">
-                    🏢 ${escapeHTML(job.company)}<br>
-                    🌍 ${escapeHTML(job.country)}<br>
-                    📍 ${escapeHTML(job.location)}<br>
-                    💰 ${escapeHTML(job.salary || "Не указана")}<br>
-                    🕒 ${escapeHTML(job.job_type || "Не указано")}<br>
-                    📡 ${escapeHTML(job.source || "Источник")}
-                </div>
-
-                <div class="description">
-                    ${escapeHTML(job.description || "Описание отсутствует")}
-                </div>
-
-                ${
-                    link
-                    ? `<a class="link"
-                         href="${escapeHTML(link)}"
-                         target="_blank"
-                         rel="noopener noreferrer">
-                         🔗 Открыть оригинал
-                       </a>`
-                    : ""
+        container.innerHTML = jobs.map(job => {
+          const hasId = job.id !== undefined && job.id !== null;
+          return `
+            <div class="card" id="job-card-${escapeHtml(job.id ?? "")}">
+              <div class="badges-row">
+                <span class="badge">${escapeHtml(job.country)}</span>
+                ${job.cis_fit ? `<span class="badge badge-cis">🇺🇿🇰🇿🇹🇯🇰🇬 МДҲ мос</span>` : ""}
+              </div>
+              <div class="job-title">${escapeHtml(job.title)}</div>
+              <div class="job-meta">
+                🏢 ${escapeHtml(job.company)}<br/>
+                📍 ${escapeHtml(job.location)}<br/>
+                💰 ${escapeHtml(job.salary)}
+                ${job.contact ? `<br/>📞 Алоқа: <b>${escapeHtml(job.contact)}</b>` : ""}
+              </div>
+              <div class="card-actions">
+                ${job.url
+                  ? `<button class="apply-btn" onclick="openJobUrl('${escapeHtml(job.url)}')">🔗 Вакансияга ўтиш</button>`
+                  : ""
                 }
-            `;
-
-            jobsContainer.appendChild(card);
-        }
-
-    } catch (error) {
-        message.textContent = "Ошибка загрузки вакансий.";
+                ${isAdminUser && hasId
+                  ? `<button class="delete-btn" onclick="deleteJobAsAdmin(${Number(job.id)}, this)">🗑 Ўчириш</button>`
+                  : ""
+                }
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        container.innerHTML = "<p style='color:#f87171;'>Маълумот юклашда хатолик юз берди.</p>";
+      }
     }
-}
 
-async function submitJob() {
-    const data = {
-        title: document.getElementById("title").value.trim(),
-        company: document.getElementById("company").value.trim(),
-        country: document.getElementById("submitCountry").value,
-        location: document.getElementById("location").value.trim(),
-        salary: document.getElementById("salary").value.trim(),
-        job_type: document.getElementById("jobtype").value.trim(),
-        contact: document.getElementById("contact").value.trim(),
-        url: document.getElementById("url").value.trim(),
-        description: document.getElementById("description").value.trim(),
-        source: "user"
-    };
+    async function deleteJobAsAdmin(jobId, btnEl) {
+      if (!isAdminUser || !currentUserId) return;
+      if (!confirm("Ушбу вакансияни иловадан бутунлай ўчирасизми?")) return;
 
-    if (!data.title || !data.company) {
-        alert("Введите название вакансии и компанию.");
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "⏳ Ўчирилмоқда...";
+      }
+
+      try {
+        const res = await fetch(`/api/admin/jobs/${jobId}`, {
+          method: "DELETE",
+          headers: {
+            "X-Admin-Id": currentUserId
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const card = document.getElementById(`job-card-${jobId}`);
+        if (card) {
+          card.remove();
+        } else {
+          await loadJobs();
+        }
+      } catch (e) {
+        alert("Вакансияни ўчиришда хатолик юз берди.");
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = "🗑 Ўчириш";
+        }
+      }
+    }
+
+    function openJobUrl(url) {
+      if (tg && tg.openLink) {
+        tg.openLink(url);
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    }
+
+    async function submitJobWithAd() {
+      const title = document.getElementById("empTitle").value.trim();
+      const company = document.getElementById("empCompany").value.trim();
+      const country = document.getElementById("empCountry").value;
+      const location = document.getElementById("empLocation").value.trim();
+      const salary = document.getElementById("empSalary").value.trim() || "Келишилади";
+      const contact = document.getElementById("empContact").value.trim();
+
+      if (!title || !company || !location || !contact) {
+        alert("Барча асосий майдонларни тўлдиринг!");
         return;
-    }
+      }
 
-    try {
-        const response = await fetch("/api/jobs", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(data)
-        });
-
-        if (!response.ok) {
-            throw new Error();
+      const btn = document.getElementById("submitJobBtn");
+      btn.disabled = true;
+      try {
+        if (!isAdminUser) {
+          await showMonetagAd();
         }
-
-        alert("Вакансия отправлена на проверку.");
-
-        [
-            "title", "company", "location", "salary",
-            "jobtype", "contact", "url", "description"
-        ].forEach(id => {
-            document.getElementById(id).value = "";
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, company, country, location, salary, contact, source: "employer_miniapp" })
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    } catch {
-        alert("Не удалось отправить вакансию.");
+        document.getElementById("empTitle").value = "";
+        document.getElementById("empCompany").value = "";
+        document.getElementById("empLocation").value = "";
+        document.getElementById("empSalary").value = "";
+        document.getElementById("empContact").value = "";
+
+        alert("Эълон юборилди! Админ тасдиқлагач рўйхатда кўринади.");
+        switchTab("seeker");
+      } catch (e) {
+        alert("Эълонни сақлашда хатолик юз берди.");
+      } finally {
+        btn.disabled = false;
+      }
     }
-}
 
-document.getElementById("search")
-    .addEventListener("keydown", function(event) {
-        if (event.key === "Enter") loadJobs();
-    });
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
-loadJobs();
-
-</script>
-
+    initAppConfig();
+    loadJobs();
+  </script>
 </body>
 </html>
