@@ -11,14 +11,49 @@ JOOBLE_API_KEY = os.getenv("JOOBLE_API_KEY", "").strip()
 
 _POOL: Optional[asyncpg.Pool] = None
 
-CIS_KEYWORDS = [
+# 4 та асосий соҳа бўйича калит сўзлар
+CATEGORY_KEYWORDS: Dict[str, List[str]] = {
+    "construction": [
+        "construction", "builder", "bricklayer", "mason", "rebar", "carpenter",
+        "roofer", "plasterer", "scaffolder", "site worker", "handyman", "welder",
+        "bau", "bauhelfer", "maurer", "zimmerer", "dachdecker", "trockenbau", "schweißer",
+        "стройка", "строитель", "каменщик", "арматурщик", "монтажник", "сварщик", "бетонщик",
+        "қурилиш", "қурувчи", "уста", "ғишт терувчи", "пайвандчи",
+    ],
+    "driver": [
+        "driver", "truck", "lorry", "hgv", "lgv", "van driver", "delivery",
+        "courier", "chauffeur", "forklift", "ce", "c+e",
+        "fahrer", "lkw", "kraftfahrer", "auslieferungsfahrer", "staplerfahrer",
+        "водитель", "дальнобойщик", "курьер", "экспедитор", "погрузчик", "категории с", "категории е",
+        "ҳайдовчи", "юк машинаси", "курьер",
+    ],
+    "electrician": [
+        "electrician", "electrical", "wireman", "cable", "linesman",
+        "elektriker", "elektroniker", "elektroinstallateur", "strom",
+        "электрик", "электромонтажник", "энергетик",
+        "электр", "монтажчи",
+    ],
+    "agriculture": [
+        "farm", "farmer", "farming", "agriculture", "agricultural",
+        "harvest", "horticulture", "greenhouse", "livestock", "cattle", "poultry",
+        "landwirt", "landwirtschaft", "erntehelfer", "tierpfleger", "gartenbau",
+        "фермер", "фермерское", "сельское хозяйство", "агро", "животновод",
+        "сбор урожая", "теплица",
+        "фермер хўжалиги", "чорва", "иссиқхона", "ҳосил",
+    ],
+}
+
+# МДҲ (СНГ) давлатлари ва виза спонсорлиги калит сўзлари
+CIS_SPONSOR_KEYWORDS = [
     "uzbek", "uzbekistan", "o'zbekiston", "ўзбекистон", "toshkent", "ташкент",
     "kazakh", "kazakhstan", "қазақстан", "қозоғистон", "almaty", "astana", "алматы", "астана",
     "russia", "россия", "москва", "moscow", "санкт-петербург", "petersburg",
-    "tajik", "tajikistan", "kyrgyz", "kyrgyzstan", "cis", "мдҳ",
-    "снг", "visa sponsorship", "relocation", "work permit",
-    "driver", "truck", "construction", "welder", "warehouse",
-    "picker", "packer", "mechanic",
+    "tajik", "tajikistan", "kyrgyz", "kyrgyzstan", "cis", "мдҳ", "снг",
+    "visa sponsorship", "visa sponsor", "sponsorship", "relocation",
+    "work permit", "residence permit", "blue card", "eu work permit",
+    "no eu passport", "non-eu", "ohne eu", "arbeitserlaubnis",
+    "оформление документов", "рабочая виза", "внж", "жилье бесплатно",
+    "проживание", "вахта", "патент",
 ]
 
 COUNTRY_KEYWORDS: Dict[str, List[str]] = {
@@ -77,6 +112,7 @@ async def init_db() -> None:
                 location TEXT NOT NULL,
                 salary TEXT DEFAULT 'Келишилади',
                 job_type TEXT DEFAULT 'Full-time',
+                category TEXT DEFAULT '',
                 contact TEXT DEFAULT '',
                 url TEXT DEFAULT '',
                 source TEXT DEFAULT 'parser',
@@ -91,6 +127,7 @@ async def init_db() -> None:
             ("country", "TEXT DEFAULT 'Europe'"),
             ("salary", "TEXT DEFAULT 'Келишилади'"),
             ("job_type", "TEXT DEFAULT 'Full-time'"),
+            ("category", "TEXT DEFAULT ''"),
             ("contact", "TEXT DEFAULT ''"),
             ("url", "TEXT DEFAULT ''"),
             ("source", "TEXT DEFAULT 'parser'"),
@@ -136,20 +173,32 @@ def detect_country(location_text: str) -> str:
     return "Europe"
 
 
+def detect_job_category(
+    title: str,
+    company: str = "",
+    location: str = "",
+    description: str = ""
+) -> Optional[str]:
+    blob = f"{title} {company} {location} {description}".lower()
+    for category, keywords in CATEGORY_KEYWORDS.items():
+        if any(kw in blob for kw in keywords):
+            return category
+    return None
+
+
 def evaluate_cis_fit(
     title: str,
     company: str,
     location: str,
     description: str = ""
 ) -> Dict[str, Any]:
-
     blob = f"{title} {company} {location} {description}".lower()
-    matched = [kw for kw in CIS_KEYWORDS if kw in blob]
+    matched = [kw for kw in CIS_SPONSOR_KEYWORDS if kw in blob]
 
     return {
         "cis_fit": bool(matched),
         "cis_note": (
-            "Мос калит сўзлар: " + ", ".join(matched[:3])
+            "МДҲ / Спонсорлик: " + ", ".join(matched[:3])
             if matched else "Умумий вакансия"
         ),
     }
@@ -277,6 +326,73 @@ async def fetch_rss(
     return merged
 
 
+async def fetch_arbeitsagentur(
+    client: httpx.AsyncClient,
+    limit: int = 20
+) -> List[Dict[str, Any]]:
+    url = "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs"
+    headers = {
+        "X-API-Key": "jobboerse-jobsuche",
+        "User-Agent": "Mozilla/5.0",
+    }
+    # Қурилиш, водитель, электрик ва фермер хўжалиги бўйича сўровлар
+    queries = ["Bauhelfer", "LKW Fahrer", "Elektriker", "Landwirt"]
+    results: List[Dict[str, Any]] = []
+    per_query = max(3, (limit + len(queries) - 1) // len(queries))
+
+    for keyword in queries:
+        try:
+            response = await client.get(
+                url,
+                headers=headers,
+                params={
+                    "was": keyword,
+                    "angebotsart": 1,
+                    "page": 1,
+                    "size": per_query,
+                    "veroeffentlichtseit": 7,
+                },
+                timeout=15,
+            )
+            response.raise_for_status()
+            data = response.json()
+
+            for row in data.get("stellenangebote", [])[:per_query]:
+                if not isinstance(row, dict):
+                    continue
+
+                title = clean_text(row.get("titel") or row.get("beruf"))
+                if not title:
+                    continue
+
+                company = clean_text(row.get("arbeitgeber")) or "Germany Employer"
+                arbeitsort = row.get("arbeitsort") or {}
+                city = clean_text(arbeitsort.get("ort"))
+                location = f"{city}, Germany" if city else "Germany"
+                refnr = clean_text(row.get("refnr"))
+                job_url = f"https://www.arbeitsagentur.de/jobsuche/jobdetail/{refnr}" if refnr else ""
+
+                results.append({
+                    "title": title,
+                    "company": company,
+                    "country": "Germany",
+                    "location": location,
+                    "salary": "Келишилади",
+                    "job_type": "Full-time",
+                    "contact": "",
+                    "url": job_url,
+                    "source": "arbeitsagentur",
+                    "description": f"Germany Arbeitsagentur ({keyword}) {location}",
+                })
+
+                if len(results) >= limit:
+                    return results
+        except Exception as exc:
+            print(f"[Arbeitsagentur warning] {keyword}: {exc}")
+
+    return results[:limit]
+
+
 async def fetch_arbeitnow(
     client: httpx.AsyncClient,
     limit: int = 20
@@ -300,6 +416,8 @@ async def fetch_arbeitnow(
                 title = clean_text(row.get("title"))
                 company = clean_text(row.get("company_name")) or "Employer"
                 location = clean_text(row.get("location")) or "Europe"
+                tags = " ".join(row.get("tags") or [])
+                visa = "visa sponsorship" if row.get("visa_sponsorship") else ""
 
                 if not title:
                     continue
@@ -314,6 +432,7 @@ async def fetch_arbeitnow(
                     "contact": "",
                     "url": row.get("url", ""),
                     "source": "arbeitnow",
+                    "description": f"{tags} {visa}".strip(),
                 })
 
         except Exception as exc:
@@ -352,6 +471,7 @@ async def fetch_remoteok(
 
             company = clean_text(row.get("company")) or "Remote Company"
             location = clean_text(row.get("location")) or "Remote"
+            tags = " ".join(row.get("tags") or [])
 
             salary_min = row.get("salary_min")
             salary_max = row.get("salary_max")
@@ -373,6 +493,7 @@ async def fetch_remoteok(
                 "contact": "",
                 "url": row.get("url", ""),
                 "source": "remoteok",
+                "description": tags,
             })
 
             if len(results) >= limit:
@@ -386,7 +507,7 @@ async def fetch_remoteok(
 
 async def fetch_jooble(
     client: httpx.AsyncClient,
-    limit: int = 15
+    limit: int = 20
 ) -> List[Dict[str, Any]]:
 
     if not JOOBLE_API_KEY:
@@ -394,12 +515,14 @@ async def fetch_jooble(
 
     results = []
     queries = [
+        ("construction", "Germany"),
         ("driver", "Germany"),
-        ("construction", "Poland"),
-        ("warehouse", "Netherlands"),
+        ("electrician", "Poland"),
+        ("farm", "Netherlands"),
         ("водитель", "Russia"),
-        ("рабочий", "Kazakhstan"),
-        ("менеджер", "Uzbekistan"),
+        ("строитель", "Kazakhstan"),
+        ("электрик", "Uzbekistan"),
+        ("фермер", "Russia"),
     ]
 
     for keywords, country in queries:
@@ -434,6 +557,7 @@ async def fetch_jooble(
                     "contact": "",
                     "url": job.get("link") or "",
                     "source": "jooble",
+                    "description": clean_text(job.get("snippet"))[:500],
                 })
 
         except Exception as exc:
@@ -443,12 +567,14 @@ async def fetch_jooble(
 
 
 async def parse_foreign_jobs(
-    limit: int = 30
+    limit: int = 30,
+    only_cis_or_sponsor: bool = False
 ) -> List[Dict[str, Any]]:
 
     combined = []
 
     async with httpx.AsyncClient() as client:
+        combined.extend(await fetch_arbeitsagentur(client, limit))
         combined.extend(await fetch_arbeitnow(client, limit))
         combined.extend(await fetch_remoteok(client, limit))
         combined.extend(await fetch_jooble(client, limit))
@@ -458,11 +584,26 @@ async def parse_foreign_jobs(
     seen = set()
 
     for job in combined:
-        key = (
-            clean_text(job.get("title")).lower(),
-            clean_text(job.get("location")).lower()
-        )
+        title = clean_text(job.get("title"))
+        company = clean_text(job.get("company"))
+        location = clean_text(job.get("location"))
+        description = clean_text(job.get("description"))
 
+        # 1. Фақат 4 та соҳа (қурилиш, водитель, электрик, фермер хўжалиги) бўйича саралаш
+        category = detect_job_category(title, company, location, description)
+        if not category:
+            continue
+
+        # 2. МДҲ (СНГ) давлатлари ёки виза спонсорлигини текшириш
+        fit = evaluate_cis_fit(title, company, location, description)
+        if only_cis_or_sponsor and not fit["cis_fit"]:
+            continue
+
+        job["category"] = category
+        job["cis_fit"] = fit["cis_fit"]
+        job["cis_note"] = fit["cis_note"]
+
+        key = (title.lower(), location.lower())
         if key in seen:
             continue
 
@@ -498,6 +639,9 @@ async def save_jobs(
                 LIMIT 1
             """, title, location)
 
+            if exists:
+                continue
+
             fit = evaluate_cis_fit(
                 title,
                 str(job.get("company", "")),
@@ -505,17 +649,21 @@ async def save_jobs(
                 str(job.get("description", ""))
             )
 
-            if exists:
-                continue
+            category = str(job.get("category") or detect_job_category(
+                title,
+                str(job.get("company", "")),
+                location,
+                str(job.get("description", ""))
+            ) or "")
 
             await conn.execute("""
                 INSERT INTO jobs (
                     title, company, country, location,
-                    salary, job_type, contact, url, source,
+                    salary, job_type, category, contact, url, source,
                     cis_fit, cis_note, status
                 )
                 VALUES (
-                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12
+                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
                 )
             """,
                 title,
@@ -524,6 +672,7 @@ async def save_jobs(
                 location,
                 str(job.get("salary", "Келишилади")),
                 str(job.get("job_type", "Full-time")),
+                category,
                 str(job.get("contact", "")),
                 str(job.get("url", "")),
                 str(job.get("source", "parser")),
@@ -537,6 +686,7 @@ async def get_jobs(
     search: Optional[str] = None,
     country: Optional[str] = None,
     cis_only: bool = False,
+    category: Optional[str] = None,
     limit: int = 50,
     status: Optional[str] = "approved"
 ) -> List[Dict[str, Any]]:
@@ -563,6 +713,11 @@ async def get_jobs(
     if country and country.lower() != "all":
         conditions.append(f"LOWER(country) = LOWER(${idx})")
         params.append(country)
+        idx += 1
+
+    if category and category.lower() != "all":
+        conditions.append(f"LOWER(category) = LOWER(${idx})")
+        params.append(category)
         idx += 1
 
     if cis_only:
