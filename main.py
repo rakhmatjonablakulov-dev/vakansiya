@@ -1,132 +1,187 @@
-import os
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
-from aiogram.types import (
-    Message,
-    ReplyKeyboardMarkup,
-    KeyboardButton,
-    WebAppInfo,
-)
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+
+from admin_handlers import router as admin_router
 
 from parsing import (
-    init_db,
     close_db,
+    evaluate_cis_fit,
     get_jobs,
+    init_db,
     parse_foreign_jobs,
     save_jobs,
     delete_job,
+    approve_job,
+    reject_job,
 )
 
-from admin_handlers import router as admin_router, ADMIN_IDS
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "")
-WEBAPP_URL = os.getenv("WEBAPP_URL", "")
-PORT = int(os.getenv("PORT", "10000"))
 
-bot = None
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+MONETAG_ZONE_ID = os.getenv("MONETAG_ZONE_ID", "").strip()
+
+ADMIN_IDS = {
+    int(x.strip())
+    for x in os.getenv("ADMIN_IDS", "").split(",")
+    if x.strip().isdigit()
+}
+
+
+def is_admin_id(value: Optional[str]) -> bool:
+    try:
+        return value is not None and int(value.strip()) in ADMIN_IDS
+    except (ValueError, TypeError):
+        return False
+
+
+def require_admin(value: Optional[str]) -> int:
+    if not value:
+        raise HTTPException(403, "Admin ID отсутствует")
+
+    try:
+        uid = int(value.strip())
+    except ValueError:
+        raise HTTPException(403, "Неверный Admin ID")
+
+    if uid not in ADMIN_IDS:
+        raise HTTPException(403, "Доступ запрещён")
+
+    return uid
+
+
 dp = Dispatcher()
 dp.include_router(admin_router)
 
 
-def require_admin(x_admin_id):
-    if not x_admin_id:
-        raise HTTPException(401, "Admin ID required")
+@dp.message(CommandStart())
+async def cmd_start(message: Message):
+    rows = []
+
+    if WEBAPP_URL:
+        rows.append([
+            InlineKeyboardButton(
+                text="🚀 Открыть приложение",
+                web_app=WebAppInfo(url=WEBAPP_URL)
+            )
+        ])
+
+    kb = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
+
+    await message.answer(
+        "🌍 <b>Европа, СНГ и зарубежные вакансии</b>\n\n"
+        "Поиск вакансий в Узбекистане, России, Казахстане и странах Европы.\n"
+        "Работодатели также могут отправлять объявления.\n\n"
+        "Нажмите кнопку ниже:",
+        parse_mode="HTML",
+        reply_markup=kb
+    )
+
+
+async def run_bot():
+    if not BOT_TOKEN:
+        print("[Bot] BOT_TOKEN отсутствует")
+        return
+
+    bot = Bot(token=BOT_TOKEN)
 
     try:
-        user_id = int(x_admin_id)
-    except ValueError:
-        raise HTTPException(401, "Invalid admin ID")
-
-    if user_id not in ADMIN_IDS:
-        raise HTTPException(403, "Admin access denied")
-
-    return user_id
-
-
-class JobCreate(BaseModel):
-    title: str
-    company: str
-    country: str = "Europe"
-    location: str = ""
-    salary: str = ""
-    job_type: str = ""
-    contact: str = ""
-    url: str = ""
-    source: str = "user"
-    description: str = ""
-
-
-def prepare_job(data, status="pending"):
-    return {
-        "title": data.get("title", ""),
-        "company": data.get("company", ""),
-        "country": data.get("country", "Europe"),
-        "location": data.get("location", ""),
-        "salary": data.get("salary", ""),
-        "job_type": data.get("job_type", ""),
-        "contact": data.get("contact", ""),
-        "url": data.get("url", ""),
-        "source": data.get("source", "user"),
-        "description": data.get("description", ""),
-        "status": status,
-    }
+        await bot.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 
 @asynccontextmanager
-async def lifespan(app):
-    global bot
-
+async def lifespan(app: FastAPI):
     await init_db()
 
     bot_task = None
 
     if BOT_TOKEN:
-        bot = Bot(token=BOT_TOKEN)
-        bot_task = asyncio.create_task(dp.start_polling(bot))
+        bot_task = asyncio.create_task(run_bot())
 
     try:
         yield
     finally:
         if bot_task:
             bot_task.cancel()
-
             try:
                 await bot_task
             except asyncio.CancelledError:
                 pass
 
-        if bot:
-            await bot.session.close()
-
         await close_db()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Europe & CIS Jobs", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-@app.get("/")
-async def home():
-    if os.path.exists("index.html"):
-        return FileResponse("index.html")
+class JobCreate(BaseModel):
+    title: str
+    company: str
+    country: str = "Europe"
+    location: str
+    salary: str = "Келишилади"
+    job_type: str = "Full-time"
+    contact: str = ""
+    url: str = ""
+    source: str = "employer_miniapp"
 
-    return {"message": "Job application API"}
+
+def prepare_job(data: dict, status: str = "pending") -> dict:
+    title = str(data.get("title") or "No title")
+    company = str(data.get("company") or "Employer")
+    location = str(data.get("location") or data.get("country") or "Europe")
+
+    fit = evaluate_cis_fit(
+        title,
+        company,
+        location,
+        str(data.get("description", ""))
+    )
+
+    # Мини иловадан юборилган эълонлар ҳамиша employer_miniapp сифатида келади
+    raw_source = str(data.get("source") or "employer_miniapp")
+    if status == "pending" and raw_source not in ("employer_miniapp", "parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"):
+        raw_source = "employer_miniapp"
+
+    return {
+        "title": title,
+        "company": company,
+        "country": data.get("country") or "Europe",
+        "location": location,
+        "salary": data.get("salary") or "Келишилади",
+        "job_type": data.get("job_type") or "Full-time",
+        "contact": data.get("contact") or "",
+        "url": data.get("url") or "",
+        "source": raw_source,
+        "cis_fit": fit["cis_fit"],
+        "cis_note": fit["cis_note"],
+        "status": status,
+    }
+
+
+@app.get("/")
+async def index():
+    return FileResponse("index.html")
 
 
 @app.get("/health")
@@ -135,37 +190,51 @@ async def health():
 
 
 @app.get("/api/config")
-async def config():
+async def config(x_admin_id: Optional[str] = Header(default=None)):
     return {
-        "webapp_url": WEBAPP_URL,
-        "name": "Jobs",
+        "monetag_zone_id": MONETAG_ZONE_ID,
+        "is_admin": is_admin_id(x_admin_id),
     }
 
 
 @app.get("/api/jobs")
-async def public_jobs(
-    search: Optional[str] = None,
-    country: Optional[str] = None,
-    limit: int = Query(default=50, ge=1, le=100),
+async def list_jobs(
+    search: Optional[str] = Query(default=None),
+    country: Optional[str] = Query(default=None),
+    cis_only: bool = Query(default=False),
+    limit: int = Query(default=50, ge=1, le=200),
 ):
-    return await get_jobs(
+    jobs = await get_jobs(
         search=search,
         country=country,
+        cis_only=cis_only,
         limit=limit,
-        status="approved",
+        status="approved"
     )
+
+    # Мини иловага парсинг вакансиялар чиқмайди
+    parser_sources = {"parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"}
+    filtered_jobs = [
+        job for job in jobs
+        if str(job.get("source") or "").lower() not in parser_sources
+    ]
+
+    return {"count": len(filtered_jobs), "jobs": filtered_jobs}
 
 
 @app.post("/api/jobs")
-async def submit_job(job: JobCreate):
-    data = prepare_job(job.model_dump(), "pending")
+async def create_job(payload: JobCreate):
+    data = payload.model_dump()
+    if data.get("source") in ("parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"):
+        data["source"] = "employer_miniapp"
 
-    added = await save_jobs([data], status="pending")
+    item = prepare_job(data, status="pending")
+
+    await save_jobs([item], status="pending")
 
     return {
-        "status": "pending",
-        "added": added,
-        "message": "Вакансия отправлена на проверку",
+        "status": "ok",
+        "message": "Вакансия отправлена на модерацию"
     }
 
 
@@ -176,33 +245,42 @@ async def parse_jobs(
 ):
     require_admin(x_admin_id)
 
-    jobs = await parse_foreign_jobs(limit=limit)
+    parsed = await parse_foreign_jobs(limit=limit)
 
-    added = await save_jobs(jobs, status="pending")
+    added = 0
+
+    for raw in parsed:
+        # Парсинг вакансиялар ҳар доим pending (модерацияга) тушади
+        item = prepare_job(raw, status="pending")
+        await save_jobs([item], status="pending")
+        added += 1
 
     return {
         "status": "ok",
-        "found": len(jobs),
-        "added": added,
-        "target": "pending",
+        "parsed": len(parsed),
+        "processed": added,
+        "target": "pending"
     }
 
 
 @app.get("/api/admin/jobs")
 async def admin_jobs(
-    status: str = "pending",
-    limit: int = Query(default=50, ge=1, le=100),
+    status: str = Query(default="pending"),
     x_admin_id: Optional[str] = Header(default=None),
 ):
     require_admin(x_admin_id)
 
     if status not in ("pending", "approved", "all"):
-        raise HTTPException(400, "Invalid status")
+        raise HTTPException(400, "Неверный статус")
 
-    return await get_jobs(
-        limit=limit,
-        status=status,
-    )
+    if status == "all":
+        pending = await get_jobs(status="pending", limit=200)
+        approved = await get_jobs(status="approved", limit=200)
+        return {"jobs": pending + approved}
+
+    jobs = await get_jobs(status=status, limit=200)
+
+    return {"jobs": jobs}
 
 
 @app.post("/api/admin/jobs/{job_id}/approve")
@@ -212,14 +290,12 @@ async def admin_approve(
 ):
     require_admin(x_admin_id)
 
-    from parsing import approve_job
+    ok = await approve_job(job_id)
 
-    result = await approve_job(job_id)
+    if not ok:
+        raise HTTPException(404, "Вакансия не найдена или уже одобрена")
 
-    if not result:
-        raise HTTPException(404, "Job not found or already processed")
-
-    return {"status": "approved", "id": job_id}
+    return {"status": "ok"}
 
 
 @app.post("/api/admin/jobs/{job_id}/reject")
@@ -229,14 +305,12 @@ async def admin_reject(
 ):
     require_admin(x_admin_id)
 
-    from parsing import reject_job
+    ok = await reject_job(job_id)
 
-    result = await reject_job(job_id)
+    if not ok:
+        raise HTTPException(404, "Вакансия не найдена")
 
-    if not result:
-        raise HTTPException(404, "Job not found or already processed")
-
-    return {"status": "rejected", "id": job_id}
+    return {"status": "ok"}
 
 
 @app.delete("/api/admin/jobs/{job_id}")
@@ -248,36 +322,4 @@ async def admin_delete(
 
     await delete_job(job_id)
 
-    return {"status": "deleted", "id": job_id}
-
-
-if BOT_TOKEN:
-
-    @dp.message(CommandStart())
-    async def start_handler(message: Message):
-        buttons = []
-
-        if WEBAPP_URL:
-            buttons.append(
-                KeyboardButton(
-                    text="💼 Вакансии",
-                    web_app=WebAppInfo(url=WEBAPP_URL),
-                )
-            )
-
-        buttons.append(
-            KeyboardButton(text="/admin")
-        )
-
-        keyboard = ReplyKeyboardMarkup(
-            keyboard=[buttons],
-            resize_keyboard=True,
-        )
-
-        await message.answer(
-            "Добро пожаловать в поиск вакансий.\n"
-            "Вакансии проходят проверку перед публикацией.\n\n"
-            "Проверяйте работодателя и не отправляйте деньги "
-            "за обещание трудоустройства.",
-            reply_markup=keyboard,
-        )
+    return {"status": "ok"}
