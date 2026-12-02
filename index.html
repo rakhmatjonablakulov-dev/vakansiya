@@ -86,15 +86,21 @@ gap: 8px;
 margin-bottom: 14px;
 }
 .row { display: flex; gap: 8px; }
-input, select, button {
+input, select, button, textarea {
 padding: 10px 12px;
 border-radius: 10px;
 border: 1px solid var(--border);
 background: var(--card);
 color: var(--text);
 font-size: 14px;
+font-family: inherit;
 }
-input, select { width: 100%; }
+input, select, textarea { width: 100%; }
+textarea {
+resize: vertical;
+min-height: 76px;
+margin-bottom: 10px;
+}
 .btn-primary {
 background: var(--primary);
 border: none;
@@ -236,7 +242,7 @@ cursor: pointer;
 font-size: 13px;
 }
 .help-list {
-margin: 0 0 14px 0;
+margin: 0 0 12px 0;
 padding-left: 18px;
 font-size: 13px;
 color: var(--muted);
@@ -247,6 +253,12 @@ line-height: 1.55;
 display: flex;
 gap: 8px;
 flex-wrap: wrap;
+}
+.support-status {
+font-size: 12px;
+color: var(--muted);
+margin-bottom: 8px;
+min-height: 16px;
 }
 </style>
 </head>
@@ -347,6 +359,12 @@ flex-wrap: wrap;
 <li><b>Эълон бериш:</b> «🏢 Иш берувчи» бўлимига ўтиб, формани тўлдиринг. Эълон админ тасдиғидан сўнг чиқади.</li>
 <li><b>Тилни алмаштириш:</b> Юқоридаги «🌐 Перевод» тугмаси орқали ўзбек, рус ва инглиз тилларига ўтишингиз мумкин.</li>
 </ul>
+
+<div class="form-group" style="margin-bottom:6px;">
+<textarea id="supportMsgInput" placeholder="Админга хабарингизни ёзинг..."></textarea>
+</div>
+<div id="supportStatusMsg" class="support-status"></div>
+
 <div class="modal-actions">
 <button id="supportChatBtn" type="button" class="btn-primary" style="flex:1;" onclick="openSupportChat()">✉️ Админга ёзиш</button>
 <button id="modalLangBtn" type="button" class="btn-secondary" onclick="toggleLanguage()">🌐 UZ / RU / EN</button>
@@ -361,7 +379,8 @@ tg.ready();
 tg.expand();
 }
 
-const currentUserId = tg?.initDataUnsafe?.user?.id ? String(tg.initDataUnsafe.user.id) : "";
+const currentUser = tg?.initDataUnsafe?.user || null;
+const currentUserId = currentUser?.id ? String(currentUser.id) : "";
 const SUPPORT_USERNAME = "rakhmatjonablakulov";
 let supportUsername = SUPPORT_USERNAME;
 let isAdminUser = false;
@@ -412,8 +431,10 @@ submitJobBtn: "Эълонни жойлаш",
 jobSubmitted: "Эълон юборилди! Админ тасдиқлагач рўйхатда кўринади.",
 submitError: "Эълонни сақлашда хатолик юз берди.",
 helpModalTitle: "💬 Ёрдам ва қўлланма",
+supportMsgPlaceholder: "Админга хабарингизни ёзинг (ёки шунчаки тугмани босиб чатга ўтинг)...",
 supportChatBtn: "✉️ Админга ёзиш",
-supportDefaultMsg: "Ассалому алайкум, админ! Europe & Foreign Jobs мини-иловаси бўйича саволим бор эди.",
+supportSentMsg: "Хабарингиз админга юборилди!",
+supportOpeningChat: "Telegram чат очилмоқда...",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Ёрдам алоқаси созланмаган.",
 helpSteps: [
@@ -469,8 +490,10 @@ submitJobBtn: "Опубликовать объявление",
 jobSubmitted: "Объявление отправлено! Оно появится после проверки администратором.",
 submitError: "Ошибка при сохранении объявления.",
 helpModalTitle: "💬 Помощь и инструкция",
+supportMsgPlaceholder: "Напишите сообщение админу (или просто нажмите кнопку для перехода в чат)...",
 supportChatBtn: "✉️ Написать админу",
-supportDefaultMsg: "Здравствуйте, админ! У меня есть вопрос по мини-приложению Europe & Foreign Jobs.",
+supportSentMsg: "Ваше сообщение отправлено администратору!",
+supportOpeningChat: "Открывается чат в Telegram...",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Контакт поддержки не настроен.",
 helpSteps: [
@@ -526,8 +549,10 @@ submitJobBtn: "Post Job",
 jobSubmitted: "Job submitted! It will appear after admin approval.",
 submitError: "Failed to save job posting.",
 helpModalTitle: "💬 Help & Guide",
+supportMsgPlaceholder: "Write a message to admin (or just tap the button to open chat)...",
 supportChatBtn: "✉️ Message Admin",
-supportDefaultMsg: "Hello admin! I have a question about the Europe & Foreign Jobs mini app.",
+supportSentMsg: "Your message has been sent to the admin!",
+supportOpeningChat: "Opening Telegram chat...",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Support contact is not configured.",
 helpSteps: [
@@ -575,6 +600,7 @@ document.getElementById("empContact").placeholder = t("empContactPlaceholder");
 document.getElementById("submitJobBtn").textContent = t("submitJobBtn");
 
 document.getElementById("helpModalTitle").textContent = t("helpModalTitle");
+document.getElementById("supportMsgInput").placeholder = t("supportMsgPlaceholder");
 document.getElementById("supportChatBtn").textContent = t("supportChatBtn");
 document.getElementById("modalLangBtn").textContent = t("modalLangBtn");
 
@@ -602,6 +628,7 @@ applyLanguage();
 }
 
 function openHelpModal() {
+document.getElementById("supportStatusMsg").textContent = "";
 document.getElementById("helpModal").classList.remove("hidden");
 }
 
@@ -619,7 +646,29 @@ val = val.split(/[/?#]/)[0].trim();
 return /^[a-zA-Z0-9_]{3,64}$/.test(val) ? val : "";
 }
 
-function openSupportChat() {
+function launchTelegramUser(username) {
+const tgSchemeUrl = `tg://resolve?domain=${username}`;
+const httpsUrl = `https://t.me/${username}`;
+
+// 1. Telegram ичида tg://resolve усули мини-иловани ёпмасдан чат/профилни очади
+try {
+window.location.href = tgSchemeUrl;
+return;
+} catch (e) {}
+
+// 2. Захира усул: tg.openLink
+try {
+if (tg && typeof tg.openLink === "function") {
+tg.openLink(httpsUrl, { try_instant_view: false });
+return;
+}
+} catch (e) {}
+
+// 3. Браузер захираси
+window.open(httpsUrl, "_blank", "noopener,noreferrer");
+}
+
+async function openSupportChat() {
 const cleanUser =
 normalizeTelegramUsername(supportUsername) ||
 normalizeTelegramUsername(SUPPORT_USERNAME);
@@ -629,30 +678,39 @@ alert(t("noSupportMsg"));
 return;
 }
 
-const msgText = encodeURIComponent(t("supportDefaultMsg"));
-const url = `https://t.me/${cleanUser}?text=${msgText}`;
+const msgInput = document.getElementById("supportMsgInput");
+const statusEl = document.getElementById("supportStatusMsg");
+const userText = msgInput ? msgInput.value.trim() : "";
 
-// Модал ойнани ёпамиз
-document.getElementById("helpModal").classList.add("hidden");
-
+// Агар фойдаланувчи матн ёзган бўлса, аввал /api/support орқали юборишга уринамиз
+if (userText) {
 try {
-if (tg && typeof tg.openTelegramLink === "function") {
-tg.openTelegramLink(url);
+const res = await fetch("/api/support", {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({
+message: userText,
+lang: currentLang,
+user: currentUser ? {
+id: currentUser.id,
+username: currentUser.username || "",
+first_name: currentUser.first_name || "",
+last_name: currentUser.last_name || ""
+} : null
+})
+});
+if (res.ok) {
+msgInput.value = "";
+statusEl.style.color = "#34d399";
+statusEl.textContent = t("supportSentMsg");
 return;
 }
 } catch (e) {}
-
-try {
-if (tg && typeof tg.openLink === "function") {
-tg.openLink(url);
-return;
 }
-} catch (e) {}
 
-const win = window.open(url, "_blank", "noopener,noreferrer");
-if (!win) {
-window.location.href = url;
-}
+statusEl.style.color = "#93c5fd";
+statusEl.textContent = t("supportOpeningChat");
+launchTelegramUser(cleanUser);
 }
 
 function initAppConfig() {
