@@ -1,11 +1,13 @@
 import asyncio
 import html
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
+from urllib.parse import parse_qs
 
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart
 from aiogram.types import (
     InlineKeyboardButton,
@@ -31,6 +33,14 @@ from parsing import (
     reject_job,
     save_jobs,
 )
+from storage import (
+    add_chat_message,
+    get_all_users,
+    get_chat_messages,
+    get_unread_messages_count,
+    mark_user_messages_read,
+    upsert_user,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -40,6 +50,7 @@ INDEX_PATH = BASE_DIR / "index.html"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 MONETAG_ZONE_ID = (os.getenv("MONETAG_ZONE_ID") or "12388911").strip()
+SUPPORT_USERNAME = (os.getenv("SUPPORT_USERNAME") or "rakhmatjonablakulov").strip()
 
 ADMIN_IDS = {
     int(x.strip())
@@ -48,25 +59,66 @@ ADMIN_IDS = {
 }
 
 
-def is_admin_id(value: Optional[str]) -> bool:
+def parse_user_from_init_data(init_data: Optional[str]) -> dict[str, Any]:
+    if not init_data:
+        return {}
     try:
-        return value is not None and int(value.strip()) in ADMIN_IDS
+        parsed = parse_qs(init_data, keep_blank_values=False)
+        raw_user = parsed.get("user", [None])[0]
+        if not raw_user:
+            return {}
+        user_obj = json.loads(raw_user)
+        return user_obj if isinstance(user_obj, dict) else {}
+    except Exception:
+        return {}
+
+
+def resolve_user_info(
+    user_id: Optional[int] = None,
+    username: Optional[str] = None,
+    full_name: Optional[str] = None,
+    user_dict: Optional[dict[str, Any]] = None,
+    init_data: Optional[str] = None,
+    header_uid: Optional[str] = None,
+) -> tuple[Optional[int], Optional[str], Optional[str]]:
+    tg_user = parse_user_from_init_data(init_data)
+    u_dict = user_dict or {}
+
+    resolved_id = (
+        user_id
+        or u_dict.get("id")
+        or tg_user.get("id")
+        or (int(header_uid.strip()) if header_uid and header_uid.strip().isdigit() else None)
+    )
+    try:
+        resolved_id = int(resolved_id) if resolved_id is not None else None
     except (ValueError, TypeError):
-        return False
+        resolved_id = None
+
+    resolved_username = (
+        username
+        or u_dict.get("username")
+        or tg_user.get("username")
+    )
+
+    if not full_name:
+        fn = u_dict.get("first_name") or tg_user.get("first_name") or ""
+        ln = u_dict.get("last_name") or tg_user.get("last_name") or ""
+        combined = f"{fn} {ln}".strip()
+        full_name = combined or None
+
+    return resolved_id, resolved_username, full_name
 
 
-def require_admin(value: Optional[str]) -> int:
-    if not value:
-        raise HTTPException(403, "Admin ID отсутствует")
+def is_admin_id(value: Optional[str], init_data: Optional[str] = None) -> bool:
+    uid, _, _ = resolve_user_info(init_data=init_data, header_uid=value)
+    return uid is not None and uid in ADMIN_IDS
 
-    try:
-        uid = int(value.strip())
-    except ValueError:
-        raise HTTPException(403, "Неверный Admin ID")
 
-    if uid not in ADMIN_IDS:
+def require_admin(value: Optional[str], init_data: Optional[str] = None) -> int:
+    uid, _, _ = resolve_user_info(init_data=init_data, header_uid=value)
+    if uid is None or uid not in ADMIN_IDS:
         raise HTTPException(403, "Доступ запрещён")
-
     return uid
 
 
@@ -77,8 +129,16 @@ bot_instance: Optional[Bot] = None
 
 @dp.message(CommandStart())
 async def cmd_start(message: Message):
-    rows = []
+    if message.from_user:
+        full_name = f"{message.from_user.first_name or ''} {message.from_user.last_name or ''}".strip()
+        upsert_user(
+            user_id=message.from_user.id,
+            username=message.from_user.username,
+            full_name=full_name or message.from_user.first_name,
+            lang=message.from_user.language_code or "uz",
+        )
 
+    rows = []
     if WEBAPP_URL:
         rows.append([
             InlineKeyboardButton(
@@ -97,6 +157,60 @@ async def cmd_start(message: Message):
         parse_mode="HTML",
         reply_markup=kb,
     )
+
+
+# Фойдаланувчи ботга оддий хабар ёзса, админларга етказиш
+@dp.message(F.chat.type == "private", F.text, ~F.text.startswith("/"))
+async def forward_private_user_message(message: Message):
+    if not message.from_user:
+        return
+    uid = message.from_user.id
+    if uid in ADMIN_IDS:
+        return
+
+    full_name = f"{message.from_user.first_name or ''} {message.from_user.last_name or ''}".strip() or "Пользователь"
+    upsert_user(
+        user_id=uid,
+        username=message.from_user.username,
+        full_name=full_name,
+        lang=message.from_user.language_code or "uz",
+    )
+    add_chat_message(user_id=uid, text=message.text.strip(), sender="user", user_name=full_name)
+
+    safe_name = html.escape(full_name)
+    safe_username = f"@{html.escape(message.from_user.username)}" if message.from_user.username else "нет"
+    safe_msg = html.escape(message.text.strip())
+
+    admin_text = (
+        "📩 <b>Сообщение от пользователя (в чат бота)</b>\n\n"
+        f"👤 Имя: <b>{safe_name}</b>\n"
+        f"🔗 Username: {safe_username}\n"
+        f"🆔 Telegram ID: <code>{uid}</code>\n\n"
+        f"💬 <b>Сообщение:</b>\n{safe_msg}"
+    )
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="✉️ Ответить пользователю через бота",
+                    callback_data=f"reply_support:{uid}",
+                )
+            ]
+        ]
+    )
+
+    for admin_id in ADMIN_IDS:
+        try:
+            await message.bot.send_message(
+                chat_id=admin_id,
+                text=admin_text,
+                parse_mode="HTML",
+                reply_markup=kb,
+            )
+        except Exception:
+            pass
+
+    await message.answer("✅ Ваше сообщение передано администратору. Ожидайте ответа здесь.")
 
 
 async def run_bot():
@@ -163,14 +277,29 @@ class JobCreate(BaseModel):
     contact: str = ""
     url: str = ""
     source: str = "employer_miniapp"
+    user_id: Optional[int] = None
 
 
 class SupportMessageCreate(BaseModel):
-    message: str = Field(..., min_length=2, max_length=2000)
+    message: str = Field(..., min_length=1, max_length=2000)
     lang: str = Field(default="uz", max_length=10)
     user_id: Optional[int] = None
     username: Optional[str] = None
     full_name: Optional[str] = None
+    init_data: Optional[str] = None
+    user: Optional[dict[str, Any]] = None
+
+
+class AdminReplyCreate(BaseModel):
+    user_id: int | str
+    message: Optional[str] = None
+    text: Optional[str] = None
+
+
+class BroadcastCreate(BaseModel):
+    audience: str = "all"
+    message: Optional[str] = None
+    text: Optional[str] = None
 
 
 def prepare_job(data: dict, status: str = "pending") -> dict:
@@ -232,15 +361,30 @@ async def favicon():
 
 
 @app.get("/api/config")
-async def config(x_admin_id: Optional[str] = Header(default=None)):
+async def config(
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    uid, uname, fname = resolve_user_info(
+        init_data=x_telegram_init_data,
+        header_uid=x_admin_id,
+    )
+    if uid:
+        upsert_user(user_id=uid, username=uname, full_name=fname)
+
     return {
         "monetag_zone_id": MONETAG_ZONE_ID,
-        "is_admin": is_admin_id(x_admin_id),
+        "support_username": SUPPORT_USERNAME,
+        "is_admin": is_admin_id(x_admin_id, x_telegram_init_data),
     }
 
 
 @app.post("/api/support")
-async def send_support_message(payload: SupportMessageCreate):
+async def send_support_message(
+    payload: SupportMessageCreate,
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
     if not BOT_TOKEN or bot_instance is None:
         raise HTTPException(503, "Бот временно недоступен")
 
@@ -251,13 +395,23 @@ async def send_support_message(payload: SupportMessageCreate):
     if not clean_text:
         raise HTTPException(400, "Сообщение не может быть пустым")
 
-    safe_name = html.escape(payload.full_name or "Пользователь")
-    safe_username = (
-        f"@{html.escape(payload.username.lstrip('@'))}"
-        if payload.username
-        else "нет"
+    uid, uname, fname = resolve_user_info(
+        user_id=payload.user_id,
+        username=payload.username,
+        full_name=payload.full_name,
+        user_dict=payload.user,
+        init_data=payload.init_data or x_telegram_init_data,
+        header_uid=x_admin_id,
     )
-    safe_uid = str(payload.user_id) if payload.user_id is not None else "не указан"
+
+    if uid:
+        upsert_user(user_id=uid, username=uname, full_name=fname, lang=payload.lang)
+
+    add_chat_message(user_id=uid, text=clean_text, sender="user", user_name=fname or "Пользователь")
+
+    safe_name = html.escape(fname or "Пользователь")
+    safe_username = f"@{html.escape(uname.lstrip('@'))}" if uname else "нет"
+    safe_uid = str(uid) if uid is not None else "не указан"
     safe_lang = html.escape(payload.lang)
     safe_msg = html.escape(clean_text)
 
@@ -271,13 +425,13 @@ async def send_support_message(payload: SupportMessageCreate):
     )
 
     reply_markup = None
-    if payload.user_id is not None:
+    if uid is not None:
         reply_markup = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
                     InlineKeyboardButton(
                         text="✉️ Ответить пользователю через бота",
-                        callback_data=f"reply_support:{payload.user_id}",
+                        callback_data=f"reply_support:{uid}",
                     )
                 ]
             ]
@@ -328,8 +482,20 @@ async def list_jobs(
 
 
 @app.post("/api/jobs")
-async def create_job(payload: JobCreate):
+async def create_job(
+    payload: JobCreate,
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
     data = payload.model_dump()
+    uid, uname, fname = resolve_user_info(
+        user_id=payload.user_id,
+        init_data=x_telegram_init_data,
+        header_uid=x_admin_id,
+    )
+    if uid:
+        upsert_user(user_id=uid, username=uname, full_name=fname, role="employer")
+
     if data.get("source") in ("parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble"):
         data["source"] = "employer_miniapp"
 
@@ -346,8 +512,9 @@ async def create_job(payload: JobCreate):
 async def parse_jobs(
     limit: int = Query(default=30, ge=1, le=100),
     x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
 ):
-    require_admin(x_admin_id)
+    require_admin(x_admin_id, x_telegram_init_data)
 
     parsed = await parse_foreign_jobs(limit=limit)
     added = 0
@@ -365,12 +532,127 @@ async def parse_jobs(
     }
 
 
+# ==================== АДМИН API (MINI APP УЧУН) ====================
+@app.get("/api/admin/stats")
+async def admin_stats(
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    require_admin(x_admin_id, x_telegram_init_data)
+    users = get_all_users()
+    pending = await get_jobs(status="pending", limit=500)
+    approved = await get_jobs(status="approved", limit=500)
+    unread = get_unread_messages_count()
+    return {
+        "users_count": len(users),
+        "approved_jobs": len(approved),
+        "pending_jobs": len(pending),
+        "unread_messages": unread,
+    }
+
+
+@app.get("/api/admin/users")
+async def admin_users(
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    require_admin(x_admin_id, x_telegram_init_data)
+    return {"users": get_all_users()}
+
+
+@app.get("/api/admin/messages")
+async def admin_messages(
+    user_id: Optional[str] = Query(default=None),
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    require_admin(x_admin_id, x_telegram_init_data)
+    if user_id:
+        mark_user_messages_read(user_id)
+    return {"messages": get_chat_messages(user_id=user_id, limit=150)}
+
+
+@app.post("/api/admin/reply")
+async def admin_reply(
+    payload: AdminReplyCreate,
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    require_admin(x_admin_id, x_telegram_init_data)
+    if not BOT_TOKEN or bot_instance is None:
+        raise HTTPException(503, "Бот временно недоступен")
+
+    raw_uid = str(payload.user_id).strip()
+    if not raw_uid.isdigit():
+        raise HTTPException(400, "Некорректный ID пользователя")
+
+    reply_text = (payload.message or payload.text or "").strip()
+    if not reply_text:
+        raise HTTPException(400, "Текст ответа не может быть пустым")
+
+    uid = int(raw_uid)
+    safe_reply = html.escape(reply_text)
+    try:
+        await bot_instance.send_message(
+            chat_id=uid,
+            text=f"💬 <b>Админ жавоби:</b>\n\n{safe_reply}",
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        raise HTTPException(502, f"Не удалось отправить сообщение: {exc}")
+
+    mark_user_messages_read(uid)
+    add_chat_message(user_id=uid, text=reply_text, sender="admin")
+    return {"status": "ok"}
+
+
+@app.post("/api/admin/broadcast")
+async def admin_broadcast(
+    payload: BroadcastCreate,
+    x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
+):
+    require_admin(x_admin_id, x_telegram_init_data)
+    if not BOT_TOKEN or bot_instance is None:
+        raise HTTPException(503, "Бот временно недоступен")
+
+    b_text = (payload.message or payload.text or "").strip()
+    if not b_text:
+        raise HTTPException(400, "Текст рассылки не может быть пустым")
+
+    users = get_all_users()
+    if payload.audience == "seekers":
+        users = [u for u in users if u.get("role", "seeker") == "seeker"]
+    elif payload.audience == "employers":
+        users = [u for u in users if u.get("role") == "employer"]
+
+    safe_text = html.escape(b_text)
+    sent = 0
+    for u in users:
+        uid = u.get("id")
+        if not uid:
+            continue
+        try:
+            await bot_instance.send_message(
+                chat_id=int(uid),
+                text=f"📢 <b>Янгилик / Эълон:</b>\n\n{safe_text}",
+                parse_mode="HTML",
+            )
+            sent += 1
+        except Exception:
+            pass
+        await asyncio.sleep(0.05)
+
+    return {"status": "ok", "sent_count": sent}
+
+
 @app.get("/api/admin/jobs")
 async def admin_jobs(
-    status: str = Query(default="pending"),
+    status: str = Query(default="all"),
     x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
 ):
-    require_admin(x_admin_id)
+    require_admin(x_admin_id, x_telegram_init_data)
 
     if status not in ("pending", "approved", "all"):
         raise HTTPException(400, "Неверный статус")
@@ -388,8 +670,9 @@ async def admin_jobs(
 async def admin_approve(
     job_id: int,
     x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
 ):
-    require_admin(x_admin_id)
+    require_admin(x_admin_id, x_telegram_init_data)
 
     ok = await approve_job(job_id)
     if not ok:
@@ -402,8 +685,9 @@ async def admin_approve(
 async def admin_reject(
     job_id: int,
     x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
 ):
-    require_admin(x_admin_id)
+    require_admin(x_admin_id, x_telegram_init_data)
 
     ok = await reject_job(job_id)
     if not ok:
@@ -416,8 +700,9 @@ async def admin_reject(
 async def admin_delete(
     job_id: int,
     x_admin_id: Optional[str] = Header(default=None),
+    x_telegram_init_data: Optional[str] = Header(default=None),
 ):
-    require_admin(x_admin_id)
+    require_admin(x_admin_id, x_telegram_init_data)
 
     await delete_job(job_id)
     return {"status": "ok"}
