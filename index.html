@@ -413,6 +413,7 @@ jobSubmitted: "Эълон юборилди! Админ тасдиқлагач р
 submitError: "Эълонни сақлашда хатолик юз берди.",
 helpModalTitle: "💬 Ёрдам ва қўлланма",
 supportChatBtn: "✉️ Админга ёзиш",
+supportDefaultMsg: "Ассалому алайкум, админ! Europe & Foreign Jobs мини-иловаси бўйича саволим бор эди.",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Ёрдам алоқаси созланмаган.",
 helpSteps: [
@@ -469,6 +470,7 @@ jobSubmitted: "Объявление отправлено! Оно появитс�
 submitError: "Ошибка при сохранении объявления.",
 helpModalTitle: "💬 Помощь и инструкция",
 supportChatBtn: "✉️ Написать админу",
+supportDefaultMsg: "Здравствуйте, админ! У меня есть вопрос по мини-приложению Europe & Foreign Jobs.",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Контакт поддержки не настроен.",
 helpSteps: [
@@ -525,6 +527,7 @@ jobSubmitted: "Job submitted! It will appear after admin approval.",
 submitError: "Failed to save job posting.",
 helpModalTitle: "💬 Help & Guide",
 supportChatBtn: "✉️ Message Admin",
+supportDefaultMsg: "Hello admin! I have a question about the Europe & Foreign Jobs mini app.",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Support contact is not configured.",
 helpSteps: [
@@ -607,19 +610,48 @@ if (event && event.target && event.target.id !== "helpModal") return;
 document.getElementById("helpModal").classList.add("hidden");
 }
 
+function normalizeTelegramUsername(raw) {
+if (!raw) return "";
+let val = String(raw).trim();
+val = val.replace(/^https?:\/\/(t\.me|telegram\.me|telegram\.dog)\//i, "");
+val = val.replace(/^@+/, "");
+val = val.split(/[/?#]/)[0].trim();
+return /^[a-zA-Z0-9_]{3,64}$/.test(val) ? val : "";
+}
+
 function openSupportChat() {
-const cleanUser = String(supportUsername || "").replace(/^@/, "").trim();
+const cleanUser =
+normalizeTelegramUsername(supportUsername) ||
+normalizeTelegramUsername(SUPPORT_USERNAME);
+
 if (!cleanUser) {
 alert(t("noSupportMsg"));
 return;
 }
-const url = `https://t.me/${encodeURIComponent(cleanUser)}`;
-if (tg && tg.openTelegramLink) {
+
+const msgText = encodeURIComponent(t("supportDefaultMsg"));
+const url = `https://t.me/${cleanUser}?text=${msgText}`;
+
+// Модал ойнани ёпамиз
+document.getElementById("helpModal").classList.add("hidden");
+
+try {
+if (tg && typeof tg.openTelegramLink === "function") {
 tg.openTelegramLink(url);
-} else if (tg && tg.openLink) {
+return;
+}
+} catch (e) {}
+
+try {
+if (tg && typeof tg.openLink === "function") {
 tg.openLink(url);
-} else {
-window.open(url, "_blank", "noopener,noreferrer");
+return;
+}
+} catch (e) {}
+
+const win = window.open(url, "_blank", "noopener,noreferrer");
+if (!win) {
+window.location.href = url;
 }
 }
 
@@ -633,8 +665,9 @@ const cfg = await res.json();
 if (cfg.monetag_zone_id) {
 monetagZoneId = String(cfg.monetag_zone_id).trim();
 }
-if (cfg.support_username) {
-supportUsername = String(cfg.support_username).trim();
+const normalizedSupport = normalizeTelegramUsername(cfg.support_username);
+if (normalizedSupport) {
+supportUsername = normalizedSupport;
 }
 isAdminUser = Boolean(cfg.is_admin);
 }
