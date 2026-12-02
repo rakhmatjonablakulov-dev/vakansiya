@@ -1,4 +1,5 @@
 import asyncio
+import html
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,12 +7,17 @@ from typing import Optional
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    WebAppInfo,
+)
 from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from admin_handlers import router as admin_router
 from parsing import (
@@ -66,6 +72,7 @@ def require_admin(value: Optional[str]) -> int:
 
 dp = Dispatcher()
 dp.include_router(admin_router)
+bot_instance: Optional[Bot] = None
 
 
 @dp.message(CommandStart())
@@ -93,21 +100,23 @@ async def cmd_start(message: Message):
 
 
 async def run_bot():
+    global bot_instance
     if not BOT_TOKEN:
         print("[Bot] BOT_TOKEN отсутствует")
         return
 
-    bot = Bot(token=BOT_TOKEN)
+    bot_instance = Bot(token=BOT_TOKEN)
 
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
+        await bot_instance.delete_webhook(drop_pending_updates=True)
+        await dp.start_polling(bot_instance)
     except asyncio.CancelledError:
         raise
     except Exception as exc:
         print(f"[Bot] Ошибка polling: {exc}")
     finally:
-        await bot.session.close()
+        await bot_instance.session.close()
+        bot_instance = None
 
 
 @asynccontextmanager
@@ -154,6 +163,14 @@ class JobCreate(BaseModel):
     contact: str = ""
     url: str = ""
     source: str = "employer_miniapp"
+
+
+class SupportMessageCreate(BaseModel):
+    message: str = Field(..., min_length=2, max_length=2000)
+    lang: str = Field(default="uz", max_length=10)
+    user_id: Optional[int] = None
+    username: Optional[str] = None
+    full_name: Optional[str] = None
 
 
 def prepare_job(data: dict, status: str = "pending") -> dict:
@@ -220,6 +237,69 @@ async def config(x_admin_id: Optional[str] = Header(default=None)):
         "monetag_zone_id": MONETAG_ZONE_ID,
         "is_admin": is_admin_id(x_admin_id),
     }
+
+
+@app.post("/api/support")
+async def send_support_message(payload: SupportMessageCreate):
+    if not BOT_TOKEN or bot_instance is None:
+        raise HTTPException(503, "Бот временно недоступен")
+
+    if not ADMIN_IDS:
+        raise HTTPException(503, "Администраторы не настроены")
+
+    clean_text = payload.message.strip()
+    if not clean_text:
+        raise HTTPException(400, "Сообщение не может быть пустым")
+
+    safe_name = html.escape(payload.full_name or "Пользователь")
+    safe_username = (
+        f"@{html.escape(payload.username.lstrip('@'))}"
+        if payload.username
+        else "нет"
+    )
+    safe_uid = str(payload.user_id) if payload.user_id is not None else "не указан"
+    safe_lang = html.escape(payload.lang)
+    safe_msg = html.escape(clean_text)
+
+    admin_text = (
+        "📩 <b>Новое обращение из мини-приложения (бот)</b>\n\n"
+        f"👤 Имя: <b>{safe_name}</b>\n"
+        f"🔗 Username: {safe_username}\n"
+        f"🆔 Telegram ID: <code>{safe_uid}</code>\n"
+        f"🌐 Язык интерфейса: <code>{safe_lang}</code>\n\n"
+        f"💬 <b>Сообщение:</b>\n{safe_msg}"
+    )
+
+    reply_markup = None
+    if payload.user_id is not None:
+        reply_markup = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text="✉️ Ответить пользователю через бота",
+                        callback_data=f"reply_support:{payload.user_id}",
+                    )
+                ]
+            ]
+        )
+
+    sent_count = 0
+    for admin_id in ADMIN_IDS:
+        try:
+            await bot_instance.send_message(
+                chat_id=admin_id,
+                text=admin_text,
+                parse_mode="HTML",
+                reply_markup=reply_markup,
+            )
+            sent_count += 1
+        except Exception as exc:
+            print(f"[Support] Не удалось отправить админу {admin_id}: {exc}")
+
+    if sent_count == 0:
+        raise HTTPException(502, "Не удалось доставить сообщение в бот администраторам")
+
+    return {"status": "ok", "delivered": sent_count}
 
 
 @app.get("/api/jobs")
