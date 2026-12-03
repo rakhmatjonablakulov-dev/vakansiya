@@ -10,11 +10,13 @@
 :root {
 --bg: #0f172a;
 --card: #1e293b;
+--card-2: #0b1220;
 --text: #f8fafc;
 --muted: #94a3b8;
 --primary: #3b82f6;
 --success: #10b981;
 --danger: #ef4444;
+--warning: #f59e0b;
 --border: #334155;
 }
 * { box-sizing: border-box; }
@@ -24,6 +26,7 @@ padding: 14px;
 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 background: var(--bg);
 color: var(--text);
+padding-bottom: 36px;
 }
 .header {
 display: flex;
@@ -51,14 +54,18 @@ white-space: nowrap;
 padding: 8px 10px;
 border-radius: 10px;
 }
-.btn-secondary:hover {
+.btn-secondary:hover, .btn-secondary.active-chip {
 border-color: var(--primary);
+background: rgba(59, 130, 246, 0.16);
 }
 .tabs {
 display: grid;
 grid-template-columns: repeat(2, 1fr);
 gap: 8px;
-margin-bottom: 14px;
+margin-bottom: 10px;
+}
+.tabs.three-cols {
+grid-template-columns: repeat(3, 1fr);
 }
 .tab-btn {
 padding: 10px 8px;
@@ -74,6 +81,11 @@ cursor: pointer;
 background: var(--primary);
 color: #fff;
 border-color: var(--primary);
+}
+.tab-btn.admin-tab.active {
+background: #7c3aed;
+border-color: #7c3aed;
+color: #fff;
 }
 .tab-btn:disabled {
 opacity: 0.6;
@@ -99,7 +111,6 @@ input, select, textarea { width: 100%; }
 textarea {
 resize: vertical;
 min-height: 76px;
-margin-bottom: 10px;
 }
 .btn-primary {
 background: var(--primary);
@@ -131,6 +142,13 @@ color: #fff;
 font-weight: 600;
 cursor: pointer;
 }
+.btn-danger {
+background: rgba(239, 68, 68, 0.18);
+color: #f87171;
+border: 1px solid rgba(239, 68, 68, 0.45);
+font-weight: 600;
+cursor: pointer;
+}
 .card {
 background: var(--card);
 border: 1px solid var(--border);
@@ -152,13 +170,26 @@ border-radius: 6px;
 background: rgba(59, 130, 246, 0.2);
 color: #60a5fa;
 }
+.badge-cat {
+background: rgba(168, 85, 247, 0.2);
+color: #c084fc;
+font-weight: 600;
+}
 .badge-cis {
 background: rgba(245, 158, 11, 0.2);
 color: #fbbf24;
 font-weight: 600;
 }
+.badge-pending {
+background: rgba(245, 158, 11, 0.2);
+color: #fbbf24;
+}
+.badge-approved {
+background: rgba(16, 185, 129, 0.2);
+color: #34d399;
+}
 .job-title { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-.job-meta { font-size: 13px; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+.job-meta { font-size: 13px; color: var(--muted); margin-bottom: 10px; line-height: 1.45; }
 .card-actions {
 display: flex;
 gap: 8px;
@@ -174,6 +205,17 @@ border-radius: 8px;
 font-size: 13px;
 font-weight: 600;
 border: none;
+cursor: pointer;
+}
+.approve-btn {
+display: inline-block;
+padding: 8px 12px;
+background: rgba(16, 185, 129, 0.2);
+color: #34d399;
+border: 1px solid rgba(16, 185, 129, 0.45);
+border-radius: 8px;
+font-size: 13px;
+font-weight: 600;
 cursor: pointer;
 }
 .delete-btn {
@@ -193,6 +235,13 @@ cursor: not-allowed;
 }
 .hidden { display: none; }
 .form-group { margin-bottom: 10px; }
+.form-label {
+display: block;
+font-size: 12px;
+color: var(--muted);
+margin-bottom: 4px;
+font-weight: 600;
+}
 .check-row {
 display: flex;
 align-items: center;
@@ -202,6 +251,86 @@ color: var(--text);
 margin-bottom: 10px;
 }
 .check-row input[type="checkbox"] { width: auto; }
+
+/* Админ панель грид ва тугмалар */
+.admin-menu-grid {
+display: grid;
+grid-template-columns: repeat(2, 1fr);
+gap: 8px;
+margin-bottom: 12px;
+}
+.admin-menu-btn {
+padding: 11px 10px;
+border-radius: 10px;
+border: 1px solid var(--border);
+background: var(--card);
+color: var(--text);
+font-weight: 600;
+font-size: 13px;
+cursor: pointer;
+text-align: left;
+}
+.admin-menu-btn.active {
+background: #2563eb;
+border-color: #3b82f6;
+color: #fff;
+}
+.stats-grid {
+display: grid;
+grid-template-columns: repeat(2, 1fr);
+gap: 8px;
+margin-bottom: 12px;
+}
+.stat-box {
+background: var(--card-2);
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 12px;
+}
+.stat-num {
+font-size: 20px;
+font-weight: 700;
+color: #60a5fa;
+}
+.stat-label {
+font-size: 12px;
+color: var(--muted);
+margin-top: 2px;
+}
+.chat-thread {
+max-height: 240px;
+overflow-y: auto;
+background: var(--card-2);
+border: 1px solid var(--border);
+border-radius: 10px;
+padding: 10px;
+margin-bottom: 10px;
+display: flex;
+flex-direction: column;
+gap: 8px;
+}
+.msg-bubble {
+padding: 8px 10px;
+border-radius: 10px;
+font-size: 13px;
+line-height: 1.4;
+max-width: 90%;
+}
+.msg-user {
+align-self: flex-start;
+background: rgba(59, 130, 246, 0.18);
+border: 1px solid rgba(59, 130, 246, 0.35);
+}
+.msg-admin {
+align-self: flex-end;
+background: rgba(16, 185, 129, 0.18);
+border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.msg-meta {
+font-size: 11px;
+color: var(--muted);
+margin-bottom: 3px;
+}
 
 /* Ёрдам модал ойнаси */
 .modal-backdrop {
@@ -272,9 +401,10 @@ min-height: 16px;
 </div>
 </div>
 
-<div class="tabs">
+<div id="mainTabs" class="tabs">
 <button id="tabSeeker" type="button" class="tab-btn active" onclick="openJobsWithAd('tabSeeker')">🔍 Ишчи</button>
 <button id="tabEmployer" type="button" class="tab-btn" onclick="switchTab('employer')">🏢 Иш берувчи</button>
+<button id="tabAdmin" type="button" class="tab-btn admin-tab hidden" onclick="switchTab('admin')">🛡️ Админ</button>
 </div>
 
 <!-- ИШ ҚИДИРУВЧИ БЎЛИМИ -->
@@ -314,6 +444,27 @@ min-height: 16px;
 <div class="card">
 <h3 id="empFormTitle" style="margin-top:0;">➕ Янги вакансия жойлаштириш</h3>
 <div class="form-group">
+<label id="empCategoryLabel" class="form-label" for="empCategory">📂 Соҳа йўналишини танланг</label>
+<select id="empCategory">
+<option value="construction" data-cat-i18n="cat_construction">🏗️ Қурилиш / Строительство</option>
+<option value="driver" data-cat-i18n="cat_driver">🚚 Ҳайдовчи / Логистика (C, CE, B)</option>
+<option value="remote" data-cat-i18n="cat_remote">💻 Масофавий иш / Удалённая работа</option>
+<option value="factory" data-cat-i18n="cat_factory">🏭 Ишлаб чиқариш / Завод ва фабрика</option>
+<option value="warehouse" data-cat-i18n="cat_warehouse">📦 Омбор / Склад ва қадоқлаш</option>
+<option value="it" data-cat-i18n="cat_it">👨‍💻 IT ва Дастурлаш / Разработка</option>
+<option value="hospitality" data-cat-i18n="cat_hospitality">🍽️ Ресторан, Кафе ва Меҳмонхона</option>
+<option value="sales" data-cat-i18n="cat_sales">🛍️ Савдо ва Сотув / Менеджер</option>
+<option value="agriculture" data-cat-i18n="cat_agriculture">🌾 Қишлоқ хўжалиги ва Ферма</option>
+<option value="healthcare" data-cat-i18n="cat_healthcare">🏥 Тиббиёт ва Парвариш (Med / Care)</option>
+<option value="cleaning" data-cat-i18n="cat_cleaning">🧹 Тозалаш ва Хизмат кўрсатиш</option>
+<option value="auto_repair" data-cat-i18n="cat_auto_repair">🔧 Автосервис ва Техник таъмирлаш</option>
+<option value="education" data-cat-i18n="cat_education">📚 Таълим, Таржима ва Репетиторлик</option>
+<option value="marketing_design" data-cat-i18n="cat_marketing_design">🎨 Маркетинг, SMM ва Дизайн</option>
+<option value="finance" data-cat-i18n="cat_finance">📊 Молия, Бухгалтерия ва Офис</option>
+<option value="other" data-cat-i18n="cat_other">📌 Бошқа соҳалар</option>
+</select>
+</div>
+<div class="form-group">
 <input id="empTitle" type="text" placeholder="Вакансия номи (мас. Қурувчи / Ҳайдовчи / Developer)" />
 </div>
 <div class="form-group">
@@ -346,6 +497,101 @@ min-height: 16px;
 </div>
 </div>
 
+<!-- АДМИН ПАНЕЛ БЎЛИМИ -->
+<div id="adminSection" class="hidden">
+<div class="card">
+<div class="modal-header">
+<h3 style="margin:0;">🛡️ Бошқарув панели (Админ)</h3>
+<button type="button" class="modal-close" onclick="switchTab('seeker')">⬅ Асосий меню</button>
+</div>
+
+<div class="admin-menu-grid">
+<button id="admBtnStats" type="button" class="admin-menu-btn active" onclick="openAdminSubtab('stats')">📊 Статистика</button>
+<button id="admBtnUsers" type="button" class="admin-menu-btn" onclick="openAdminSubtab('users')">👥 Фойдаланувчилар</button>
+<button id="admBtnChat" type="button" class="admin-menu-btn" onclick="openAdminSubtab('chat')">✉️ Чат / Хабар юбориш</button>
+<button id="admBtnBroadcast" type="button" class="admin-menu-btn" onclick="openAdminSubtab('broadcast')">📢 Рассилка юбориш</button>
+<button id="admBtnJobs" type="button" class="admin-menu-btn" onclick="openAdminSubtab('jobs')">📋 Вакансияларни бошқариш</button>
+<button id="admBtnRefreshAll" type="button" class="admin-menu-btn" onclick="refreshCurrentAdminSubtab()">🔄 Панелни янгилаш</button>
+</div>
+
+<!-- 1. СТАТИСТИКА -->
+<div id="adminSubStats">
+<div class="stats-grid">
+<div class="stat-box">
+<div id="statUsersCount" class="stat-num">0</div>
+<div class="stat-label">Фойдаланувчилар</div>
+</div>
+<div class="stat-box">
+<div id="statApprovedJobs" class="stat-num">0</div>
+<div class="stat-label">Тасдиқланган вакансия</div>
+</div>
+<div class="stat-box">
+<div id="statPendingJobs" class="stat-num">0</div>
+<div class="stat-label">Кутилаётган эълон</div>
+</div>
+<div class="stat-box">
+<div id="statUnreadMsgs" class="stat-num">0</div>
+<div class="stat-label">Янги хабарлар</div>
+</div>
+</div>
+</div>
+
+<!-- 2. ФОЙДАЛАНУВЧИЛАР -->
+<div id="adminSubUsers" class="hidden">
+<div class="form-group">
+<input id="adminUserSearch" type="text" placeholder="Фойдаланувчи исми, @username ёки ID..." oninput="renderAdminUsers()" />
+</div>
+<div id="adminUsersList"></div>
+</div>
+
+<!-- 3. ЧАТ / ХАБАР ЮБОРИШ ВА ЖАВОБ БЕРИШ -->
+<div id="adminSubChat" class="hidden">
+<div class="form-group">
+<select id="chatUserSelect" onchange="selectChatUser(this.value)">
+<option value="">— Фойдаланувчини танланг ёки ID киритинг —</option>
+</select>
+</div>
+<div class="form-group">
+<input id="chatTargetUserId" type="text" placeholder="Фойдаланувчи Telegram ID (мас. 123456789)" />
+</div>
+<div id="adminChatThread" class="chat-thread">
+<p style="color:#94a3b8;font-size:12px;margin:0;">Хабарлар тарихи шу ерда кўринади.</p>
+</div>
+<div class="form-group">
+<textarea id="adminReplyInput" placeholder="Фойдаланувчига жавоб ёки хабар матни..."></textarea>
+</div>
+<div id="adminChatStatus" class="support-status"></div>
+<button type="button" class="btn-success" style="width:100%;" onclick="sendAdminReply()">📤 Жавоб / Хабар юбориш</button>
+</div>
+
+<!-- 4. РАССИЛКА ЮБОРИШ -->
+<div id="adminSubBroadcast" class="hidden">
+<div class="form-group">
+<select id="broadcastAudience">
+<option value="all">🌍 Барча фойдаланувчиларга</option>
+<option value="seekers">🔍 Фақат иш қидирувчиларга</option>
+<option value="employers">🏢 Фақат иш берувчиларга</option>
+</select>
+</div>
+<div class="form-group">
+<textarea id="broadcastText" placeholder="Рассилка матнини киритинг..."></textarea>
+</div>
+<div id="broadcastStatus" class="support-status"></div>
+<button type="button" class="btn-primary" style="width:100%;" onclick="sendBroadcast()">📢 Рассилкани юбориш</button>
+</div>
+
+<!-- 5. ВАКАНСИЯЛАРНИ БОШҚАРИШ -->
+<div id="adminSubJobs" class="hidden">
+<div class="row" style="margin-bottom:10px;">
+<button id="filterPendingJobsBtn" type="button" class="btn-secondary active-chip" onclick="setAdminJobFilter('pending')">⏳ Кутилаётган</button>
+<button id="filterApprovedJobsBtn" type="button" class="btn-secondary" onclick="setAdminJobFilter('approved')">✅ Тасдиқланган</button>
+<button id="filterAllJobsBtn" type="button" class="btn-secondary" onclick="setAdminJobFilter('all')">📋 Барчаси</button>
+</div>
+<div id="adminJobsList"></div>
+</div>
+</div>
+</div>
+
 <!-- ЁРДАМ МОДАЛ ОЙНАСИ -->
 <div id="helpModal" class="modal-backdrop hidden" onclick="closeHelpModal(event)">
 <div class="modal-box" onclick="event.stopPropagation()">
@@ -356,7 +602,7 @@ min-height: 16px;
 <ul class="help-list" id="helpStepsList">
 <li><b>Вакансия топиш:</b> «🔍 Ишчи» ёки «🔄 Янгилаш» тугмасини босинг, давлат ёки калит сўз орқали қидиринг.</li>
 <li><b>МДҲ фильтри:</b> Фақат UZ / KZ / TJ / KG ва МДҲ фуқароларига мос таклифларни кўриш учун катакчани белгиланг.</li>
-<li><b>Эълон бериш:</b> «🏢 Иш берувчи» бўлимига ўтиб, формани тўлдиринг. Эълон админ тасдиғидан сўнг чиқади.</li>
+<li><b>Эълон бериш:</b> «🏢 Иш берувчи» бўлимига ўтиб, соҳа ва формани тўлдиринг. Эълон админ тасдиғидан сўнг чиқади.</li>
 <li><b>Тилни алмаштириш:</b> Юқоридаги «🌐 Перевод» тугмаси орқали ўзбек, рус ва инглиз тилларига ўтишингиз мумкин.</li>
 </ul>
 
@@ -381,11 +627,22 @@ tg.expand();
 
 const currentUser = tg?.initDataUnsafe?.user || null;
 const currentUserId = currentUser?.id ? String(currentUser.id) : "";
+const telegramInitData = tg?.initData || "";
+const urlParams = new URLSearchParams(window.location.search);
+const forceAdminPreview = urlParams.get("admin") === "1";
+
 const SUPPORT_USERNAME = "rakhmatjonablakulov";
 let supportUsername = SUPPORT_USERNAME;
-let isAdminUser = false;
+let isAdminUser = forceAdminPreview;
 let jobsUnlocked = false;
 let lastLoadedJobs = null;
+
+let currentAdminSubtab = "stats";
+let adminUsersCache = [];
+let adminMessagesCache = [];
+let adminJobsCache = [];
+let adminJobFilter = "pending";
+let selectedChatUserId = "";
 
 const LANG_ORDER = ["uz", "ru", "en"];
 const savedLang = localStorage.getItem("app_lang");
@@ -394,6 +651,89 @@ let currentLang = LANG_ORDER.includes(savedLang) ? savedLang : "uz";
 let monetagZoneId = "12388911";
 let monetagFnName = "show_12388911";
 let sdkReadyPromise = null;
+
+const CATEGORIES = {
+construction: {
+uz: "🏗️ Қурилиш / Строительство",
+ru: "🏗️ Строительство и ремонт",
+en: "🏗️ Construction & Renovation"
+},
+driver: {
+uz: "🚚 Ҳайдовчи / Логистика (C, CE, B)",
+ru: "🚚 Водитель / Логистика (C, CE, B)",
+en: "🚚 Driver / Logistics (C, CE, B)"
+},
+remote: {
+uz: "💻 Масофавий иш / Удалённая работа",
+ru: "💻 Удалённая работа / Онлайн",
+en: "💻 Remote Work / Online"
+},
+factory: {
+uz: "🏭 Ишлаб чиқариш / Завод ва фабрика",
+ru: "🏭 Производство / Завод и фабрика",
+en: "🏭 Manufacturing / Factory"
+},
+warehouse: {
+uz: "📦 Омбор / Склад ва қадоқлаш",
+ru: "📦 Склад / Комплектовка и упаковка",
+en: "📦 Warehouse / Packing & Logistics"
+},
+it: {
+uz: "👨‍💻 IT ва Дастурлаш / Разработка",
+ru: "👨‍💻 IT и Разработка ПО",
+en: "👨‍💻 IT & Software Development"
+},
+hospitality: {
+uz: "🍽️ Ресторан, Кафе ва Меҳмонхона",
+ru: "🍽️ Рестораны, Кафе и Отели",
+en: "🍽️ Hospitality, Cafe & Hotels"
+},
+sales: {
+uz: "🛍️ Савдо ва Сотув / Менеджер",
+ru: "🛍️ Продажи и Работа с клиентами",
+en: "🛍️ Sales & Customer Support"
+},
+agriculture: {
+uz: "🌾 Қишлоқ хўжалиги ва Ферма",
+ru: "🌾 Сельское хозяйство и Фермы",
+en: "🌾 Agriculture & Farming"
+},
+healthcare: {
+uz: "🏥 Тиббиёт ва Парвариш (Med / Care)",
+ru: "🏥 Медицина и Уход (Med / Care)",
+en: "🏥 Healthcare & Caregiving"
+},
+cleaning: {
+uz: "🧹 Тозалаш ва Хизмат кўрсатиш",
+ru: "🧹 Клининг и Сервисные услуги",
+en: "🧹 Cleaning & Facility Services"
+},
+auto_repair: {
+uz: "🔧 Автосервис ва Техник таъмирлаш",
+ru: "🔧 Автосервис и Технический ремонт",
+en: "🔧 Auto Repair & Maintenance"
+},
+education: {
+uz: "📚 Таълим, Таржима ва Репетиторлик",
+ru: "📚 Образование, Переводы и Репетиторство",
+en: "📚 Education, Translation & Tutoring"
+},
+marketing_design: {
+uz: "🎨 Маркетинг, SMM ва Дизайн",
+ru: "🎨 Маркетинг, SMM и Дизайн",
+en: "🎨 Marketing, SMM & Design"
+},
+finance: {
+uz: "📊 Молия, Бухгалтерия ва Офис",
+ru: "📊 Финансы, Бухгалтерия и Офис",
+en: "📊 Finance, Accounting & Office"
+},
+other: {
+uz: "📌 Бошқа соҳалар",
+ru: "📌 Другие сферы",
+en: "📌 Other Industries"
+}
+};
 
 const I18N = {
 uz: {
@@ -405,6 +745,7 @@ refreshBtn: "🔄 Янгилаш",
 adLoading: "⏳ Реклама...",
 tabSeeker: "🔍 Ишчи",
 tabEmployer: "🏢 Иш берувчи",
+tabAdmin: "🛡️ Админ",
 searchPlaceholder: "Касб, компания (мас. Driver, Қурувчи)...",
 searchBtn: "Қидириш",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Фақат UZ / KZ / TJ / KG ва МДҲ фуқароларига мос эълонлар",
@@ -416,10 +757,13 @@ cisBadge: "🇺🇿🇰🇿🇹🇯🇰🇬 МДҲ мос",
 contactLabel: "Алоқа",
 applyBtn: "🔗 Вакансияга ўтиш",
 deleteBtn: "🗑 Ўчириш",
+approveBtn: "✅ Тасдиқлаш",
+rejectBtn: "❌ Рад этиш",
 deletingBtn: "⏳ Ўчирилмоқда...",
 confirmDelete: "Ушбу вакансияни иловадан бутунлай ўчирасизми?",
 deleteError: "Вакансияни ўчиришда хатолик юз берди.",
 empFormTitle: "➕ Янги вакансия жойлаштириш",
+empCategoryLabel: "📂 Соҳа йўналишини танланг",
 empTitlePlaceholder: "Вакансия номи (мас. Қурувчи / Ҳайдовчи / Developer)",
 empCompanyPlaceholder: "Компания ёки иш берувчи номи",
 empLocationPlaceholder: "Шаҳар / Манзил (мас. Тошкент / Москва / Олмаота / Berlin)",
@@ -431,16 +775,16 @@ submitJobBtn: "Эълонни жойлаш",
 jobSubmitted: "Эълон юборилди! Админ тасдиқлагач рўйхатда кўринади.",
 submitError: "Эълонни сақлашда хатолик юз берди.",
 helpModalTitle: "💬 Ёрдам ва қўлланма",
-supportMsgPlaceholder: "Админга хабарингизни ёзинг (ёки шунчаки тугмани босиб чатга ўтинг)...",
+supportMsgPlaceholder: "Админга хабарингизни ёзинг...",
 supportChatBtn: "✉️ Админга ёзиш",
-supportSentMsg: "Хабарингиз админга юборилди!",
+supportSentMsg: "Хабарингиз админга юборилди! Жавобни шу ерда ёки ботимизда кутинг.",
 supportOpeningChat: "Telegram чат очилмоқда...",
 modalLangBtn: "🌐 UZ / RU / EN",
 noSupportMsg: "Ёрдам алоқаси созланмаган.",
 helpSteps: [
 "<b>Вакансия топиш:</b> «🔍 Ишчи» ёки «🔄 Янгилаш» тугмасини босинг, давлат ёки калит сўз орқали қидиринг.",
 "<b>МДҲ фильтри:</b> Фақат UZ / KZ / TJ / KG ва МДҲ фуқароларига мос таклифларни кўриш учун катакчани белгиланг.",
-"<b>Эълон бериш:</b> «🏢 Иш берувчи» бўлимига ўтиб, формани тўлдиринг. Эълон админ тасдиғидан сўнг чиқади.",
+"<b>Эълон бериш:</b> «🏢 Иш берувчи» бўлимига ўтиб, соҳа ва формани тўлдиринг. Эълон админ тасдиғидан сўнг чиқади.",
 "<b>Тилни алмаштириш:</b> Юқоридаги «🌐 Перевод» тугмаси орқали ўзбек, рус ва инглиз тилларига ўтишингиз мумкин."
 ],
 countryAll: "🌍 Барча давлатлар",
@@ -464,6 +808,7 @@ refreshBtn: "🔄 Обновить",
 adLoading: "⏳ Реклама...",
 tabSeeker: "🔍 Соискатель",
 tabEmployer: "🏢 Работодатель",
+tabAdmin: "🛡️ Админ",
 searchPlaceholder: "Профессия, компания (напр. Driver, Строитель)...",
 searchBtn: "Поиск",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Только вакансии для граждан UZ / KZ / TJ / KG и СНГ",
@@ -475,10 +820,13 @@ cisBadge: "🇺🇿🇰🇿🇹🇯🇰🇬 Подходит СНГ",
 contactLabel: "Контакт",
 applyBtn: "🔗 Перейти к вакансии",
 deleteBtn: "🗑 Удалить",
+approveBtn: "✅ Одобрить",
+rejectBtn: "❌ Отклонить",
 deletingBtn: "⏳ Удаление...",
 confirmDelete: "Удалить эту вакансию из приложения навсегда?",
 deleteError: "Ошибка при удалении вакансии.",
 empFormTitle: "➕ Разместить новую вакансию",
+empCategoryLabel: "📂 Выберите сферу деятельности",
 empTitlePlaceholder: "Название вакансии (напр. Строитель / Водитель / Developer)",
 empCompanyPlaceholder: "Название компании или работодателя",
 empLocationPlaceholder: "Город / Адрес (напр. Ташкент / Москва / Алматы / Berlin)",
@@ -490,7 +838,7 @@ submitJobBtn: "Опубликовать объявление",
 jobSubmitted: "Объявление отправлено! Оно появится после проверки администратором.",
 submitError: "Ошибка при сохранении объявления.",
 helpModalTitle: "💬 Помощь и инструкция",
-supportMsgPlaceholder: "Напишите сообщение админу (или просто нажмите кнопку для перехода в чат)...",
+supportMsgPlaceholder: "Напишите сообщение администратору...",
 supportChatBtn: "✉️ Написать админу",
 supportSentMsg: "Ваше сообщение отправлено администратору!",
 supportOpeningChat: "Открывается чат в Telegram...",
@@ -499,7 +847,7 @@ noSupportMsg: "Контакт поддержки не настроен.",
 helpSteps: [
 "<b>Поиск вакансий:</b> Нажмите «🔍 Соискатель» или «🔄 Обновить», выберите страну или введите ключевое слово.",
 "<b>Фильтр СНГ:</b> Отметьте чекбокс, чтобы видеть вакансии для граждан UZ / KZ / TJ / KG и стран СНГ.",
-"<b>Размещение:</b> Перейдите в раздел «🏢 Работодатель» и заполните форму. Объявление появится после одобрения админом.",
+"<b>Размещение:</b> Перейдите в раздел «🏢 Работодатель», выберите сферу и заполните форму. Объявление появится после одобрения админом.",
 "<b>Смена языка:</b> Кнопка «🌐 Перевод» переключает интерфейс между узбекским, русским и английским языками."
 ],
 countryAll: "🌍 Все страны",
@@ -523,6 +871,7 @@ refreshBtn: "🔄 Refresh",
 adLoading: "⏳ Ad...",
 tabSeeker: "🔍 Job Seeker",
 tabEmployer: "🏢 Employer",
+tabAdmin: "🛡️ Admin",
 searchPlaceholder: "Job title, company (e.g. Driver, Builder)...",
 searchBtn: "Search",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Only jobs suitable for UZ / KZ / TJ / KG & CIS citizens",
@@ -534,10 +883,13 @@ cisBadge: "🇺🇿🇰🇿🇹🇯🇰🇬 CIS Friendly",
 contactLabel: "Contact",
 applyBtn: "🔗 Open Job",
 deleteBtn: "🗑 Delete",
+approveBtn: "✅ Approve",
+rejectBtn: "❌ Reject",
 deletingBtn: "⏳ Deleting...",
 confirmDelete: "Permanently delete this job from the app?",
 deleteError: "Failed to delete job.",
 empFormTitle: "➕ Post a New Job",
+empCategoryLabel: "📂 Select Industry / Category",
 empTitlePlaceholder: "Job title (e.g. Builder / Driver / Developer)",
 empCompanyPlaceholder: "Company or employer name",
 empLocationPlaceholder: "City / Address (e.g. Tashkent / Moscow / Almaty / Berlin)",
@@ -549,7 +901,7 @@ submitJobBtn: "Post Job",
 jobSubmitted: "Job submitted! It will appear after admin approval.",
 submitError: "Failed to save job posting.",
 helpModalTitle: "💬 Help & Guide",
-supportMsgPlaceholder: "Write a message to admin (or just tap the button to open chat)...",
+supportMsgPlaceholder: "Write a message to admin...",
 supportChatBtn: "✉️ Message Admin",
 supportSentMsg: "Your message has been sent to the admin!",
 supportOpeningChat: "Opening Telegram chat...",
@@ -558,7 +910,7 @@ noSupportMsg: "Support contact is not configured.",
 helpSteps: [
 "<b>Find jobs:</b> Tap «🔍 Job Seeker» or «🔄 Refresh», then filter by country or keyword.",
 "<b>CIS filter:</b> Check the box to see offers matching UZ / KZ / TJ / KG and CIS citizens.",
-"<b>Post a job:</b> Open «🏢 Employer» and fill out the form. Listings go live after admin approval.",
+"<b>Post a job:</b> Open «🏢 Employer», select a category, and fill out the form. Listings go live after admin approval.",
 "<b>Language switch:</b> Use «🌐 Перевод» at the top to switch between Uzbek, Russian, and English."
 ],
 countryAll: "🌍 All Countries",
@@ -575,8 +927,34 @@ countryEu: "🇪🇺 Other European Countries"
 }
 };
 
+function getCategoryLabel(categoryKey) {
+if (!categoryKey) return "";
+const item = CATEGORIES[categoryKey];
+if (item) return item[currentLang] || item.uz || categoryKey;
+return String(categoryKey);
+}
+
+function getAuthHeaders(extra = {}) {
+const headers = { ...extra };
+if (currentUserId) headers["X-Admin-Id"] = currentUserId;
+if (telegramInitData) headers["X-Telegram-Init-Data"] = telegramInitData;
+return headers;
+}
+
 function t(key) {
 return I18N[currentLang]?.[key] ?? I18N.uz[key] ?? key;
+}
+
+function updateAdminTabVisibility() {
+const tabAdmin = document.getElementById("tabAdmin");
+const mainTabs = document.getElementById("mainTabs");
+if (isAdminUser) {
+tabAdmin.classList.remove("hidden");
+mainTabs.classList.add("three-cols");
+} else {
+tabAdmin.classList.add("hidden");
+mainTabs.classList.remove("three-cols");
+}
 }
 
 function applyLanguage() {
@@ -587,11 +965,13 @@ document.getElementById("translateBtn").textContent = t("translateBtn");
 document.getElementById("refreshJobsBtn").textContent = t("refreshBtn");
 document.getElementById("tabSeeker").textContent = t("tabSeeker");
 document.getElementById("tabEmployer").textContent = t("tabEmployer");
+document.getElementById("tabAdmin").textContent = t("tabAdmin");
 document.getElementById("searchInput").placeholder = t("searchPlaceholder");
 document.getElementById("searchJobsBtn").textContent = t("searchBtn");
 document.getElementById("cisOnlyLabel").textContent = t("cisOnlyLabel");
 
 document.getElementById("empFormTitle").textContent = t("empFormTitle");
+document.getElementById("empCategoryLabel").textContent = t("empCategoryLabel");
 document.getElementById("empTitle").placeholder = t("empTitlePlaceholder");
 document.getElementById("empCompany").placeholder = t("empCompanyPlaceholder");
 document.getElementById("empLocation").placeholder = t("empLocationPlaceholder");
@@ -612,11 +992,22 @@ const key = el.getAttribute("data-i18n");
 if (key) el.textContent = t(key);
 });
 
+document.querySelectorAll("[data-cat-i18n]").forEach(el => {
+const key = el.getAttribute("data-cat-i18n");
+if (key && CATEGORIES[key]) {
+el.textContent = CATEGORIES[key][currentLang] || CATEGORIES[key].uz;
+}
+});
+
 if (!jobsUnlocked) {
 const lockedEl = document.getElementById("lockedMsg");
 if (lockedEl) lockedEl.innerHTML = t("lockedMsg");
 } else if (Array.isArray(lastLoadedJobs)) {
 renderJobs(lastLoadedJobs);
+}
+
+if (Array.isArray(adminJobsCache) && adminJobsCache.length > 0) {
+renderAdminJobs();
 }
 }
 
@@ -650,13 +1041,11 @@ function launchTelegramUser(username) {
 const tgSchemeUrl = `tg://resolve?domain=${username}`;
 const httpsUrl = `https://t.me/${username}`;
 
-// 1. Telegram ичида tg://resolve усули мини-иловани ёпмасдан чат/профилни очади
 try {
 window.location.href = tgSchemeUrl;
 return;
 } catch (e) {}
 
-// 2. Захира усул: tg.openLink
 try {
 if (tg && typeof tg.openLink === "function") {
 tg.openLink(httpsUrl, { try_instant_view: false });
@@ -664,33 +1053,23 @@ return;
 }
 } catch (e) {}
 
-// 3. Браузер захираси
 window.open(httpsUrl, "_blank", "noopener,noreferrer");
 }
 
 async function openSupportChat() {
-const cleanUser =
-normalizeTelegramUsername(supportUsername) ||
-normalizeTelegramUsername(SUPPORT_USERNAME);
-
-if (!cleanUser) {
-alert(t("noSupportMsg"));
-return;
-}
-
 const msgInput = document.getElementById("supportMsgInput");
 const statusEl = document.getElementById("supportStatusMsg");
 const userText = msgInput ? msgInput.value.trim() : "";
 
-// Агар фойдаланувчи матн ёзган бўлса, аввал /api/support орқали юборишга уринамиз
 if (userText) {
 try {
 const res = await fetch("/api/support", {
 method: "POST",
-headers: { "Content-Type": "application/json" },
+headers: getAuthHeaders({ "Content-Type": "application/json" }),
 body: JSON.stringify({
 message: userText,
 lang: currentLang,
+init_data: telegramInitData,
 user: currentUser ? {
 id: currentUser.id,
 username: currentUser.username || "",
@@ -708,16 +1087,25 @@ return;
 } catch (e) {}
 }
 
+const cleanUser =
+normalizeTelegramUsername(supportUsername) ||
+normalizeTelegramUsername(SUPPORT_USERNAME);
+
+if (!cleanUser) {
+alert(t("noSupportMsg"));
+return;
+}
+
 statusEl.style.color = "#93c5fd";
 statusEl.textContent = t("supportOpeningChat");
 launchTelegramUser(cleanUser);
 }
 
 function initAppConfig() {
+updateAdminTabVisibility();
 sdkReadyPromise = (async () => {
 try {
-const headers = currentUserId ? { "X-Admin-Id": currentUserId } : {};
-const res = await fetch("/api/config", { headers });
+const res = await fetch("/api/config", { headers: getAuthHeaders() });
 if (res.ok) {
 const cfg = await res.json();
 if (cfg.monetag_zone_id) {
@@ -727,7 +1115,10 @@ const normalizedSupport = normalizeTelegramUsername(cfg.support_username);
 if (normalizedSupport) {
 supportUsername = normalizedSupport;
 }
-isAdminUser = Boolean(cfg.is_admin);
+if (typeof cfg.is_admin === "boolean") {
+isAdminUser = cfg.is_admin || forceAdminPreview;
+}
+updateAdminTabVisibility();
 }
 } catch (e) {}
 monetagFnName = `show_${monetagZoneId}`;
@@ -764,7 +1155,6 @@ await result;
 } catch (e) {}
 }
 
-// Янгилаш, Ишчи ва Қидириш тугмалари: аввал Monetag реклама, сўнг вакансиялар
 async function openJobsWithAd(triggerBtnId) {
 const btn = triggerBtnId ? document.getElementById(triggerBtnId) : null;
 const oldText = btn ? btn.textContent : "";
@@ -788,21 +1178,331 @@ await loadJobs();
 function switchTab(tab) {
 const seekerSec = document.getElementById("seekerSection");
 const employerSec = document.getElementById("employerSection");
+const adminSec = document.getElementById("adminSection");
 const tabSeeker = document.getElementById("tabSeeker");
 const tabEmployer = document.getElementById("tabEmployer");
+const tabAdmin = document.getElementById("tabAdmin");
+
 seekerSec.classList.add("hidden");
 employerSec.classList.add("hidden");
+adminSec.classList.add("hidden");
+
 tabSeeker.classList.remove("active");
 tabEmployer.classList.remove("active");
+tabAdmin.classList.remove("active");
+
 if (tab === "seeker") {
 seekerSec.classList.remove("hidden");
 tabSeeker.classList.add("active");
 } else if (tab === "employer") {
 employerSec.classList.remove("hidden");
 tabEmployer.classList.add("active");
+} else if (tab === "admin") {
+adminSec.classList.remove("hidden");
+tabAdmin.classList.add("active");
+refreshCurrentAdminSubtab();
 }
 }
 
+/* ==================== АДМИН ПАНЕЛ ФУНКЦИЯЛАРИ ==================== */
+function openAdminSubtab(subtab) {
+currentAdminSubtab = subtab;
+const map = {
+stats: "adminSubStats",
+users: "adminSubUsers",
+chat: "adminSubChat",
+broadcast: "adminSubBroadcast",
+jobs: "adminSubJobs"
+};
+const btnMap = {
+stats: "admBtnStats",
+users: "admBtnUsers",
+chat: "admBtnChat",
+broadcast: "admBtnBroadcast",
+jobs: "admBtnJobs"
+};
+
+Object.values(map).forEach(id => document.getElementById(id).classList.add("hidden"));
+Object.values(btnMap).forEach(id => document.getElementById(id).classList.remove("active"));
+
+if (map[subtab]) document.getElementById(map[subtab]).classList.remove("hidden");
+if (btnMap[subtab]) document.getElementById(btnMap[subtab]).classList.add("active");
+
+refreshCurrentAdminSubtab();
+}
+
+async function refreshCurrentAdminSubtab() {
+if (currentAdminSubtab === "stats") {
+await loadAdminStats();
+} else if (currentAdminSubtab === "users") {
+await loadAdminUsers();
+} else if (currentAdminSubtab === "chat") {
+await loadAdminUsers(true);
+await loadAdminMessages();
+} else if (currentAdminSubtab === "jobs") {
+await loadAdminJobs();
+}
+}
+
+async function loadAdminStats() {
+try {
+const res = await fetch("/api/admin/stats", { headers: getAuthHeaders() });
+if (!res.ok) throw new Error("stats");
+const s = await res.json();
+document.getElementById("statUsersCount").textContent = s.users_count ?? 0;
+document.getElementById("statApprovedJobs").textContent = s.approved_jobs ?? 0;
+document.getElementById("statPendingJobs").textContent = s.pending_jobs ?? 0;
+document.getElementById("statUnreadMsgs").textContent = s.unread_messages ?? 0;
+} catch (e) {}
+}
+
+async function loadAdminUsers(silentSelectOnly = false) {
+try {
+const res = await fetch("/api/admin/users", { headers: getAuthHeaders() });
+if (!res.ok) throw new Error("users");
+const data = await res.json();
+adminUsersCache = Array.isArray(data.users) ? data.users : [];
+populateChatUserSelect();
+if (!silentSelectOnly) {
+renderAdminUsers();
+}
+} catch (e) {
+if (!silentSelectOnly) {
+document.getElementById("adminUsersList").innerHTML = `<p style="color:#94a3b8;font-size:13px;">Фойдаланувчилар рўйхати юкланмади.</p>`;
+}
+}
+}
+
+function populateChatUserSelect() {
+const sel = document.getElementById("chatUserSelect");
+const prevVal = sel.value || selectedChatUserId;
+sel.innerHTML = `<option value="">— Фойдаланувчини танланг ёки ID киритинг —</option>` + adminUsersCache.map(u => {
+const uid = String(u.id || u.telegram_id || "");
+const name = u.first_name || u.username || "User";
+const uname = u.username ? ` (@${u.username})` : "";
+return `<option value="${escapeHtml(uid)}">${escapeHtml(name)}${escapeHtml(uname)} — ID: ${escapeHtml(uid)}</option>`;
+}).join("");
+if (prevVal) sel.value = prevVal;
+}
+
+function renderAdminUsers() {
+const q = (document.getElementById("adminUserSearch")?.value || "").toLowerCase().trim();
+const box = document.getElementById("adminUsersList");
+const filtered = adminUsersCache.filter(u => {
+const hay = `${u.id || ""} ${u.telegram_id || ""} ${u.first_name || ""} ${u.username || ""}`.toLowerCase();
+return !q || hay.includes(q);
+});
+if (filtered.length === 0) {
+box.innerHTML = `<p style="color:#94a3b8;font-size:13px;">Фойдаланувчи топилмади.</p>`;
+return;
+}
+box.innerHTML = filtered.map(u => {
+const uid = String(u.id || u.telegram_id || "");
+const name = u.first_name || "Фойдаланувчи";
+const uname = u.username ? `@${u.username}` : "username йўқ";
+return `
+<div class="card" style="padding:10px;">
+<div style="font-weight:700;font-size:14px;">${escapeHtml(name)} <span style="color:#94a3b8;font-weight:400;">${escapeHtml(uname)}</span></div>
+<div class="job-meta" style="margin-bottom:8px;">ID: <b>${escapeHtml(uid)}</b>${u.lang ? ` · Тил: ${escapeHtml(u.lang)}` : ""}</div>
+<div class="card-actions">
+<button type="button" class="apply-btn" onclick="openChatWithUser('${escapeHtml(uid)}')">✉️ Ёзиш</button>
+</div>
+</div>
+`;
+}).join("");
+}
+
+function openChatWithUser(userId) {
+selectedChatUserId = String(userId || "");
+document.getElementById("chatTargetUserId").value = selectedChatUserId;
+const sel = document.getElementById("chatUserSelect");
+if (sel) sel.value = selectedChatUserId;
+openAdminSubtab("chat");
+}
+
+function selectChatUser(val) {
+selectedChatUserId = String(val || "").trim();
+document.getElementById("chatTargetUserId").value = selectedChatUserId;
+renderChatThread();
+}
+
+async function loadAdminMessages() {
+try {
+const res = await fetch("/api/admin/messages", { headers: getAuthHeaders() });
+if (!res.ok) throw new Error("msgs");
+const data = await res.json();
+adminMessagesCache = Array.isArray(data.messages) ? data.messages : [];
+renderChatThread();
+} catch (e) {
+document.getElementById("adminChatThread").innerHTML = `<p style="color:#94a3b8;font-size:12px;margin:0;">Хабарлар юкланмади.</p>`;
+}
+}
+
+function renderChatThread() {
+const targetId = (document.getElementById("chatTargetUserId")?.value || selectedChatUserId || "").trim();
+const box = document.getElementById("adminChatThread");
+const list = targetId
+? adminMessagesCache.filter(m => String(m.user_id || "") === targetId)
+: adminMessagesCache.slice(-25);
+
+if (!list || list.length === 0) {
+box.innerHTML = `<p style="color:#94a3b8;font-size:12px;margin:0;">Ушбу фойдаланувчи бўйича хабарлар йўқ.</p>`;
+return;
+}
+
+box.innerHTML = list.map(m => {
+const isFromAdmin = m.sender === "admin" || m.from_admin === true;
+const uid = String(m.user_id || "");
+const who = isFromAdmin ? "Админ" : `${m.user_name || "User"}${uid ? ` (ID: ${uid})` : ""}`;
+return `
+<div class="msg-bubble ${isFromAdmin ? "msg-admin" : "msg-user"}" onclick="${!isFromAdmin && uid ? `openChatWithUser('${escapeHtml(uid)}')` : ""}">
+<div class="msg-meta">${escapeHtml(who)}${m.created_at ? ` · ${escapeHtml(m.created_at)}` : ""}</div>
+<div>${escapeHtml(m.text || m.message || "")}</div>
+</div>
+`;
+}).join("");
+box.scrollTop = box.scrollHeight;
+}
+
+async function sendAdminReply() {
+const userIdInput = document.getElementById("chatTargetUserId");
+const replyInput = document.getElementById("adminReplyInput");
+const statusEl = document.getElementById("adminChatStatus");
+
+const targetUserId = (userIdInput.value || selectedChatUserId || "").trim();
+const text = (replyInput.value || "").trim();
+
+if (!targetUserId || !text) {
+statusEl.style.color = "#f87171";
+statusEl.textContent = "Фойдаланувчи ID ва хабар матнини киритинг!";
+return;
+}
+
+try {
+const res = await fetch("/api/admin/reply", {
+method: "POST",
+headers: getAuthHeaders({ "Content-Type": "application/json" }),
+body: JSON.stringify({ user_id: targetUserId, message: text, text })
+});
+if (!res.ok) throw new Error("reply");
+replyInput.value = "";
+selectedChatUserId = targetUserId;
+statusEl.style.color = "#34d399";
+statusEl.textContent = "Хабар юборилди!";
+await loadAdminMessages();
+} catch (e) {
+statusEl.style.color = "#f87171";
+statusEl.textContent = "Хабар юборишда хатолик юз берди.";
+}
+}
+
+async function sendBroadcast() {
+const audience = document.getElementById("broadcastAudience").value;
+const text = document.getElementById("broadcastText").value.trim();
+const statusEl = document.getElementById("broadcastStatus");
+
+if (!text) {
+statusEl.style.color = "#f87171";
+statusEl.textContent = "Рассилка матнини ёзинг!";
+return;
+}
+
+try {
+const res = await fetch("/api/admin/broadcast", {
+method: "POST",
+headers: getAuthHeaders({ "Content-Type": "application/json" }),
+body: JSON.stringify({ audience, message: text, text })
+});
+if (!res.ok) throw new Error("broadcast");
+const data = await res.json();
+document.getElementById("broadcastText").value = "";
+statusEl.style.color = "#34d399";
+statusEl.textContent = `Рассилка юборилди! (${data.sent_count ?? "OK"})`;
+} catch (e) {
+statusEl.style.color = "#f87171";
+statusEl.textContent = "Рассилка юборишда хатолик юз берди.";
+}
+}
+
+function setAdminJobFilter(filter) {
+adminJobFilter = filter;
+document.getElementById("filterPendingJobsBtn").classList.remove("active-chip");
+document.getElementById("filterApprovedJobsBtn").classList.remove("active-chip");
+document.getElementById("filterAllJobsBtn").classList.remove("active-chip");
+if (filter === "pending") document.getElementById("filterPendingJobsBtn").classList.add("active-chip");
+if (filter === "approved") document.getElementById("filterApprovedJobsBtn").classList.add("active-chip");
+if (filter === "all") document.getElementById("filterAllJobsBtn").classList.add("active-chip");
+renderAdminJobs();
+}
+
+async function loadAdminJobs() {
+try {
+const res = await fetch("/api/admin/jobs", { headers: getAuthHeaders() });
+if (!res.ok) throw new Error("adm_jobs");
+const data = await res.json();
+adminJobsCache = Array.isArray(data.jobs) ? data.jobs : [];
+renderAdminJobs();
+} catch (e) {
+document.getElementById("adminJobsList").innerHTML = `<p style="color:#94a3b8;font-size:13px;">Вакансиялар рўйхати юкланмади.</p>`;
+}
+}
+
+function renderAdminJobs() {
+const box = document.getElementById("adminJobsList");
+const filtered = adminJobsCache.filter(j => {
+const st = String(j.status || (j.approved ? "approved" : "pending")).toLowerCase();
+if (adminJobFilter === "pending") return st === "pending";
+if (adminJobFilter === "approved") return st === "approved" || j.approved === true;
+return true;
+});
+
+if (filtered.length === 0) {
+box.innerHTML = `<p style="color:#94a3b8;font-size:13px;">Ушбу фильтр бўйича вакансия йўқ.</p>`;
+return;
+}
+
+box.innerHTML = filtered.map(j => {
+const st = String(j.status || (j.approved ? "approved" : "pending")).toLowerCase();
+const badgeClass = st === "approved" ? "badge-approved" : "badge-pending";
+const catText = getCategoryLabel(j.category);
+return `
+<div class="card" style="padding:10px;">
+<div class="badges-row">
+<span class="badge">${escapeHtml(j.country || "")}</span>
+${catText ? `<span class="badge badge-cat">${escapeHtml(catText)}</span>` : ""}
+<span class="badge ${badgeClass}">${escapeHtml(st)}</span>
+</div>
+<div style="font-weight:700;font-size:15px;">${escapeHtml(j.title || "")}</div>
+<div class="job-meta" style="margin-bottom:8px;">
+🏢 ${escapeHtml(j.company || "")} · 📍 ${escapeHtml(j.location || "")}<br/>
+💰 ${escapeHtml(j.salary || "")}${j.contact ? ` · 📞 ${escapeHtml(j.contact)}` : ""}
+</div>
+<div class="card-actions">
+${st !== "approved" ? `<button type="button" class="approve-btn" onclick="moderateJob(${Number(j.id)}, 'approve')">✅ Тасдиқлаш</button>` : ""}
+${st !== "rejected" ? `<button type="button" class="btn-secondary" onclick="moderateJob(${Number(j.id)}, 'reject')">❌ Рад этиш</button>` : ""}
+<button type="button" class="delete-btn" onclick="deleteJobAsAdmin(${Number(j.id)}, this)">🗑 Ўчириш</button>
+</div>
+</div>
+`;
+}).join("");
+}
+
+async function moderateJob(jobId, action) {
+try {
+const res = await fetch(`/api/admin/jobs/${jobId}/${action}`, {
+method: "POST",
+headers: getAuthHeaders({ "Content-Type": "application/json" })
+});
+if (!res.ok) throw new Error("mod");
+await loadAdminJobs();
+await loadAdminStats();
+if (jobsUnlocked) await loadJobs();
+} catch (e) {
+alert("Амални бажаришда хатолик юз берди.");
+}
+}
+
+/* ==================== АСОСИЙ ВАКАНСИЯ ФУНКЦИЯЛАРИ ==================== */
 function renderJobs(jobs) {
 const container = document.getElementById("jobsContainer");
 if (!jobs || jobs.length === 0) {
@@ -812,10 +1512,12 @@ return;
 
 container.innerHTML = jobs.map(job => {
 const hasId = job.id !== undefined && job.id !== null;
+const catText = getCategoryLabel(job.category);
 return `
 <div class="card" id="job-card-${escapeHtml(job.id ?? "")}">
 <div class="badges-row">
 <span class="badge">${escapeHtml(job.country)}</span>
+${catText ? `<span class="badge badge-cat">${escapeHtml(catText)}</span>` : ""}
 ${job.cis_fit ? `<span class="badge badge-cis">${escapeHtml(t("cisBadge"))}</span>` : ""}
 </div>
 <div class="job-title">${escapeHtml(job.title)}</div>
@@ -855,12 +1557,12 @@ const cisOnly = document.getElementById("cisOnlyFilter").checked;
 container.innerHTML = `<p style='color:#94a3b8;'>${escapeHtml(t("loadingJobs"))}</p>`;
 try {
 const res = await fetch(
-`/api/jobs?search=${search}&country=${country}&cis_only=${cisOnly}&approved_only=true`
+`/api/jobs?search=${search}&country=${country}&cis_only=${cisOnly}&approved_only=true`,
+{ headers: getAuthHeaders() }
 );
 if (!res.ok) throw new Error(`HTTP ${res.status}`);
 const data = await res.json();
 
-// Парсинг вакансиялар аввало админ панелга боради; мини-иловада фақат админ тасдиқлаган эълонлар кўринади
 const parserSources = ["parser", "arbeitnow", "arbeitnow_rss", "remoteok", "jooble", "rss", "auto"];
 let jobs = (data.jobs || []).filter(j => {
 const src = String(j.source || "").toLowerCase();
@@ -885,7 +1587,7 @@ container.innerHTML = `<p style='color:#f87171;'>${escapeHtml(t("loadError"))}</
 }
 
 async function deleteJobAsAdmin(jobId, btnEl) {
-if (!isAdminUser || !currentUserId) return;
+if (!isAdminUser) return;
 if (!confirm(t("confirmDelete"))) return;
 if (btnEl) {
 btnEl.disabled = true;
@@ -894,20 +1596,20 @@ btnEl.textContent = t("deletingBtn");
 try {
 const res = await fetch(`/api/admin/jobs/${jobId}`, {
 method: "DELETE",
-headers: {
-"X-Admin-Id": currentUserId
-}
+headers: getAuthHeaders()
 });
 if (!res.ok) throw new Error(`HTTP ${res.status}`);
 if (Array.isArray(lastLoadedJobs)) {
 lastLoadedJobs = lastLoadedJobs.filter(j => Number(j.id) !== Number(jobId));
 }
+adminJobsCache = adminJobsCache.filter(j => Number(j.id) !== Number(jobId));
 const card = document.getElementById(`job-card-${jobId}`);
 if (card) {
 card.remove();
 } else {
 await loadJobs();
 }
+renderAdminJobs();
 } catch (e) {
 alert(t("deleteError"));
 if (btnEl) {
@@ -926,6 +1628,7 @@ window.open(url, "_blank", "noopener,noreferrer");
 }
 
 async function submitJobWithAd() {
+const category = document.getElementById("empCategory").value;
 const title = document.getElementById("empTitle").value.trim();
 const company = document.getElementById("empCompany").value.trim();
 const country = document.getElementById("empCountry").value;
@@ -942,10 +1645,21 @@ try {
 await showMonetagAd();
 const res = await fetch("/api/jobs", {
 method: "POST",
-headers: { "Content-Type": "application/json" },
-body: JSON.stringify({ title, company, country, location, salary, contact, source: "employer_miniapp" })
+headers: getAuthHeaders({ "Content-Type": "application/json" }),
+body: JSON.stringify({
+category,
+title,
+company,
+country,
+location,
+salary,
+contact,
+source: "employer_miniapp",
+user_id: currentUserId || null
+})
 });
 if (!res.ok) throw new Error(`HTTP ${res.status}`);
+document.getElementById("empCategory").value = "construction";
 document.getElementById("empTitle").value = "";
 document.getElementById("empCompany").value = "";
 document.getElementById("empLocation").value = "";
