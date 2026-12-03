@@ -156,6 +156,23 @@ border-radius: 12px;
 padding: 14px;
 margin-bottom: 10px;
 }
+.welcome-card {
+background: var(--card);
+border: 1px solid var(--border);
+border-radius: 12px;
+padding: 16px;
+line-height: 1.55;
+color: var(--text);
+}
+.welcome-card p {
+margin: 0 0 10px 0;
+font-size: 14px;
+}
+.welcome-card p:last-child {
+margin-bottom: 0;
+color: var(--muted);
+font-size: 13px;
+}
 .badges-row {
 display: flex;
 gap: 6px;
@@ -420,10 +437,12 @@ min-height: 16px;
 <option value="Uzbekistan" data-i18n="countryUz">🇺🇿 Ўзбекистон (Uzbekistan)</option>
 <option value="Russia" data-i18n="countryRu">🇷🇺 Россия (Russia)</option>
 <option value="Kazakhstan" data-i18n="countryKz">🇰🇿 Қозоғистон (Kazakhstan)</option>
+<option value="Latvia" data-i18n="countryLv">🇱🇻 Латвия (Latvia)</option>
+<option value="Lithuania" data-i18n="countryLt">🇱🇹 Литва (Lithuania)</option>
+<option value="Estonia" data-i18n="countryEe">🇪🇪 Эстония (Estonia)</option>
 <option value="Germany" data-i18n="countryDe">🇩🇪 Германия (Germany)</option>
 <option value="Poland" data-i18n="countryPl">🇵🇱 Польша (Poland)</option>
 <option value="Czech Republic" data-i18n="countryCz">🇨🇿 Чехия (Czech Republic)</option>
-<option value="Lithuania" data-i18n="countryLt">🇱🇹 Литва (Lithuania)</option>
 <option value="Netherlands" data-i18n="countryNl">🇳🇱 Нидерландия (Netherlands)</option>
 <option value="United Kingdom" data-i18n="countryUk">🇬🇧 Буюк Британия (UK)</option>
 <option value="Europe" data-i18n="countryEu">🇪🇺 Бошқа Европа давлатлари</option>
@@ -435,7 +454,12 @@ min-height: 16px;
 </label>
 </div>
 <div id="jobsContainer">
-<p style="color:#94a3b8;" id="lockedMsg">Вакансияларни кўриш учун <b>«🔄 Янгилаш»</b> ёки <b>«🔍 Ишчи»</b> тугмасини босинг.</p>
+<div class="welcome-card" id="lockedMsg">
+<p><b>Вакансия в Европе.</b></p>
+<p>Вакансия от прямых работодателей для граждан Узбекистана, Казахстана, Кыргызстана и Таджикистана.</p>
+<p>Работа в Латвии, Литве, Эстонии, Германии, Польше и других странах.</p>
+<p>Чтобы открыть список вакансий, нажмите <b>«🔄 Обновить»</b> или <b>«🔍 Соискатель»</b>.</p>
+</div>
 </div>
 </div>
 
@@ -475,17 +499,19 @@ min-height: 16px;
 <option value="Uzbekistan" data-i18n="countryUz">🇺🇿 Ўзбекистон (Uzbekistan)</option>
 <option value="Russia" data-i18n="countryRu">🇷🇺 Россия (Russia)</option>
 <option value="Kazakhstan" data-i18n="countryKz">🇰🇿 Қозоғистон (Kazakhstan)</option>
+<option value="Latvia" data-i18n="countryLv">🇱🇻 Латвия (Latvia)</option>
+<option value="Lithuania" data-i18n="countryLt">🇱🇹 Литва (Lithuania)</option>
+<option value="Estonia" data-i18n="countryEe">🇪🇪 Эстония (Estonia)</option>
 <option value="Germany" data-i18n="countryDe">🇩🇪 Германия (Germany)</option>
 <option value="Poland" data-i18n="countryPl">🇵🇱 Польша (Poland)</option>
 <option value="Czech Republic" data-i18n="countryCz">🇨🇿 Чехия (Czech Republic)</option>
-<option value="Lithuania" data-i18n="countryLt">🇱🇹 Литва (Lithuania)</option>
 <option value="Netherlands" data-i18n="countryNl">🇳🇱 Нидерландия (Netherlands)</option>
 <option value="United Kingdom" data-i18n="countryUk">🇬🇧 Буюк Британия (UK)</option>
 <option value="Europe" data-i18n="countryEu">🇪🇺 Бошқа Европа давлати</option>
 </select>
 </div>
 <div class="form-group">
-<input id="empLocation" type="text" placeholder="Шаҳар / Манзил (мас. Тошкент / Москва / Олмаота / Berlin)" />
+<input id="empLocation" type="text" placeholder="Шаҳар / Манзил (мас. Тошкент / Рига / Вильнюс / Berlin)" />
 </div>
 <div class="form-group">
 <input id="empSalary" type="text" placeholder="Маош (мас. €2,500 - €3,500 ёки $1,200)" />
@@ -735,6 +761,13 @@ en: "📌 Other Industries"
 }
 };
 
+const WELCOME_HTML_RU = `
+<p><b>Вакансия в Европе.</b></p>
+<p>Вакансия от прямых работодателей для граждан Узбекистана, Казахстана, Кыргызстана и Таджикистана.</p>
+<p>Работа в Латвии, Литве, Эстонии, Германии, Польше и других странах.</p>
+<p>Чтобы открыть список вакансий, нажмите <b>«🔄 Обновить»</b> или <b>«🔍 Соискатель»</b>.</p>
+`;
+
 const I18N = {
 uz: {
 htmlLang: "uz",
@@ -749,7 +782,7 @@ tabAdmin: "🛡️ Админ",
 searchPlaceholder: "Касб, компания (мас. Driver, Қурувчи)...",
 searchBtn: "Қидириш",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Фақат UZ / KZ / TJ / KG ва МДҲ фуқароларига мос эълонлар",
-lockedMsg: "Вакансияларни кўриш учун <b>«🔄 Янгилаш»</b> ёки <b>«🔍 Ишчи»</b> тугмасини босинг.",
+lockedMsg: WELCOME_HTML_RU,
 loadingJobs: "Юкланмоқда...",
 noApprovedJobs: "Админ тасдиқлаган вакансиялар ҳозирча мавжуд эмас.",
 loadError: "Маълумот юклашда хатолик юз берди.",
@@ -766,7 +799,7 @@ empFormTitle: "➕ Янги вакансия жойлаштириш",
 empCategoryLabel: "📂 Соҳа йўналишини танланг",
 empTitlePlaceholder: "Вакансия номи (мас. Қурувчи / Ҳайдовчи / Developer)",
 empCompanyPlaceholder: "Компания ёки иш берувчи номи",
-empLocationPlaceholder: "Шаҳар / Манзил (мас. Тошкент / Москва / Олмаота / Berlin)",
+empLocationPlaceholder: "Шаҳар / Манзил (мас. Тошкент / Рига / Вильнюс / Berlin)",
 empSalaryPlaceholder: "Маош (мас. €2,500 - €3,500 ёки $1,200)",
 empContactPlaceholder: "Алоқа учун Telegram @username ёки телефон",
 defaultSalary: "Келишилади",
@@ -791,10 +824,12 @@ countryAll: "🌍 Барча давлатлар",
 countryUz: "🇺🇿 Ўзбекистон (Uzbekistan)",
 countryRu: "🇷🇺 Россия (Russia)",
 countryKz: "🇰🇿 Қозоғистон (Kazakhstan)",
+countryLv: "🇱🇻 Латвия (Latvia)",
+countryLt: "🇱🇹 Литва (Lithuania)",
+countryEe: "🇪🇪 Эстония (Estonia)",
 countryDe: "🇩🇪 Германия (Germany)",
 countryPl: "🇵🇱 Польша (Poland)",
 countryCz: "🇨🇿 Чехия (Czech Republic)",
-countryLt: "🇱🇹 Литва (Lithuania)",
 countryNl: "🇳🇱 Нидерландия (Netherlands)",
 countryUk: "🇬🇧 Буюк Британия (UK)",
 countryEu: "🇪🇺 Бошқа Европа давлатлари"
@@ -812,7 +847,7 @@ tabAdmin: "🛡️ Админ",
 searchPlaceholder: "Профессия, компания (напр. Driver, Строитель)...",
 searchBtn: "Поиск",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Только вакансии для граждан UZ / KZ / TJ / KG и СНГ",
-lockedMsg: "Чтобы посмотреть вакансии, нажмите <b>«🔄 Обновить»</b> или <b>«🔍 Соискатель»</b>.",
+lockedMsg: WELCOME_HTML_RU,
 loadingJobs: "Загрузка...",
 noApprovedJobs: "Одобренных администратором вакансий пока нет.",
 loadError: "Ошибка при загрузке данных.",
@@ -829,7 +864,7 @@ empFormTitle: "➕ Разместить новую вакансию",
 empCategoryLabel: "📂 Выберите сферу деятельности",
 empTitlePlaceholder: "Название вакансии (напр. Строитель / Водитель / Developer)",
 empCompanyPlaceholder: "Название компании или работодателя",
-empLocationPlaceholder: "Город / Адрес (напр. Ташкент / Москва / Алматы / Berlin)",
+empLocationPlaceholder: "Город / Адрес (напр. Ташкент / Рига / Вильнюс / Berlin)",
 empSalaryPlaceholder: "Зарплата (напр. €2,500 - €3,500 или $1,200)",
 empContactPlaceholder: "Контакт: Telegram @username или телефон",
 defaultSalary: "По договорённости",
@@ -854,10 +889,12 @@ countryAll: "🌍 Все страны",
 countryUz: "🇺🇿 Узбекистан (Uzbekistan)",
 countryRu: "🇷🇺 Россия (Russia)",
 countryKz: "🇰🇿 Казахстан (Kazakhstan)",
+countryLv: "🇱🇻 Латвия (Latvia)",
+countryLt: "🇱🇹 Литва (Lithuania)",
+countryEe: "🇪🇪 Эстония (Estonia)",
 countryDe: "🇩🇪 Германия (Germany)",
 countryPl: "🇵🇱 Польша (Poland)",
 countryCz: "🇨🇿 Чехия (Czech Republic)",
-countryLt: "🇱🇹 Литва (Lithuania)",
 countryNl: "🇳🇱 Нидерланды (Netherlands)",
 countryUk: "🇬🇧 Великобритания (UK)",
 countryEu: "🇪🇺 Другие страны Европы"
@@ -875,7 +912,7 @@ tabAdmin: "🛡️ Admin",
 searchPlaceholder: "Job title, company (e.g. Driver, Builder)...",
 searchBtn: "Search",
 cisOnlyLabel: "🇺🇿🇰🇿🇹🇯🇰🇬 Only jobs suitable for UZ / KZ / TJ / KG & CIS citizens",
-lockedMsg: "Tap <b>«🔄 Refresh»</b> or <b>«🔍 Job Seeker»</b> to view jobs.",
+lockedMsg: WELCOME_HTML_RU,
 loadingJobs: "Loading...",
 noApprovedJobs: "No admin-approved jobs available yet.",
 loadError: "Failed to load data.",
@@ -892,7 +929,7 @@ empFormTitle: "➕ Post a New Job",
 empCategoryLabel: "📂 Select Industry / Category",
 empTitlePlaceholder: "Job title (e.g. Builder / Driver / Developer)",
 empCompanyPlaceholder: "Company or employer name",
-empLocationPlaceholder: "City / Address (e.g. Tashkent / Moscow / Almaty / Berlin)",
+empLocationPlaceholder: "City / Address (e.g. Tashkent / Riga / Vilnius / Berlin)",
 empSalaryPlaceholder: "Salary (e.g. €2,500 - €3,500 or $1,200)",
 empContactPlaceholder: "Contact: Telegram @username or phone",
 defaultSalary: "Negotiable",
@@ -917,10 +954,12 @@ countryAll: "🌍 All Countries",
 countryUz: "🇺🇿 Uzbekistan",
 countryRu: "🇷🇺 Russia",
 countryKz: "🇰🇿 Kazakhstan",
+countryLv: "🇱🇻 Latvia",
+countryLt: "🇱🇹 Lithuania",
+countryEe: "🇪🇪 Estonia",
 countryDe: "🇩🇪 Germany",
 countryPl: "🇵🇱 Poland",
 countryCz: "🇨🇿 Czech Republic",
-countryLt: "🇱🇹 Lithuania",
 countryNl: "🇳🇱 Netherlands",
 countryUk: "🇬🇧 United Kingdom",
 countryEu: "🇪🇺 Other European Countries"
@@ -1545,7 +1584,7 @@ ${isAdminUser && hasId
 async function loadJobs() {
 const container = document.getElementById("jobsContainer");
 if (!jobsUnlocked) {
-container.innerHTML = `<p style='color:#94a3b8;'>${t("lockedMsg")}</p>`;
+container.innerHTML = `<div class="welcome-card" id="lockedMsg">${t("lockedMsg")}</div>`;
 return;
 }
 if (sdkReadyPromise) {
