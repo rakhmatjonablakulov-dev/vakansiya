@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import os
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional
@@ -7,11 +8,13 @@ import asyncpg
 import httpx
 
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+# Для Jooble лучше хранить ключи по регионам или использовать мультирегиональный словарь:
+# Пример: JOOBLE_KEYS = {"de": "key1", "pl": "key2", "ae": "key3"}
 JOOBLE_API_KEY = os.getenv("JOOBLE_API_KEY", "").strip()
 
 _POOL: Optional[asyncpg.Pool] = None
 
-# 4 та асосий соҳа бўйича калит сўзлар
+# 1. Ключевые слова по 4 основным сферам (EN, DE, RU, UZ, KO/AR транслит)
 CATEGORY_KEYWORDS: Dict[str, List[str]] = {
     "construction": [
         "construction", "builder", "bricklayer", "mason", "rebar", "carpenter",
@@ -22,7 +25,7 @@ CATEGORY_KEYWORDS: Dict[str, List[str]] = {
     ],
     "driver": [
         "driver", "truck", "lorry", "hgv", "lgv", "van driver", "delivery",
-        "courier", "chauffeur", "forklift", "ce", "c+e",
+        "courier", "chauffeur", "forklift", "ce", "c+e", "code 95", "код 95",
         "fahrer", "lkw", "kraftfahrer", "auslieferungsfahrer", "staplerfahrer",
         "водитель", "дальнобойщик", "курьер", "экспедитор", "погрузчик", "категории с", "категории е",
         "ҳайдовчи", "юк машинаси", "курьер",
@@ -43,134 +46,81 @@ CATEGORY_KEYWORDS: Dict[str, List[str]] = {
     ],
 }
 
-# МДҲ (СНГ) давлатлари ва виза спонсорлиги калит сўзлари
-CIS_SPONSOR_KEYWORDS = [
+# 2. Маркеры для граждан Узбекистана, СНГ и "третьих стран" (Non-EU / Visa Sponsorship)
+THIRD_COUNTRY_SPONSOR_KEYWORDS = [
+    # Узбекистан и СНГ
     "uzbek", "uzbekistan", "o'zbekiston", "ўзбекистон", "toshkent", "ташкент",
-    "kazakh", "kazakhstan", "қазақстан", "қозоғистон", "almaty", "astana", "алматы", "астана",
-    "russia", "россия", "москва", "moscow", "санкт-петербург", "petersburg",
-    "tajik", "tajikistan", "kyrgyz", "kyrgyzstan", "cis", "мдҳ", "снг",
+    "kazakh", "kazakhstan", "қазақстан", "қозоғистон", "almaty", "astana",
+    "russia", "россия", "москва", "tajik", "kyrgyz", "cis", "мдҳ", "снг",
+    # Третьи страны (Европа)
+    "third country", "third-country", "third country nationals", "non-eu", "no eu passport",
+    "drittstaatsangehörige", "drittstaaten", "ohne eu", "arbeitserlaubnis",
     "visa sponsorship", "visa sponsor", "sponsorship", "relocation",
     "work permit", "residence permit", "blue card", "eu work permit",
-    "no eu passport", "non-eu", "ohne eu", "arbeitserlaubnis",
-    "оформление документов", "рабочая виза", "внж", "жилье бесплатно",
-    "проживание", "вахта", "патент",
+    "westbalkanregelung", "chancenkarte", "fachkräfteeinwanderungsgesetz",
+    # Азия и Ближний Восток
+    "visa provided", "employment visa", "iqama", "e-9", "e-7", "tokutei ginou",
+    "specified skilled worker", "accommodation provided", "free accommodation",
+    # Русскоязычные маркеры легального найма
+    "оформление документов", "рабочая виза", "приглашение", "воеводское",
+    "освядчение", "внж", "жилье бесплатно", "проживание", "вахта", "патент",
 ]
 
+# 3. Страны Европы, СНГ и Азии
 COUNTRY_KEYWORDS: Dict[str, List[str]] = {
-    "Uzbekistan": [
-        "uzbekistan", "uzbek", "o'zbekiston", "ўзбекистон",
-        "tashkent", "toshkent", "ташкент", "samarkand", "самарқанд", "bukhara", "бухоро"
-    ],
-    "Russia": [
-        "russia", "russian", "россия", "moscow", "москва",
-        "saint petersburg", "petersburg", "санкт-петербург", "питер",
-        "kazan", "казань", "novosibirsk", "новосибирск", "yekaterinburg", "екатеринбург"
-    ],
-    "Kazakhstan": [
-        "kazakhstan", "kazakh", "қазақстан", "қозоғистон",
-        "almaty", "алматы", "олмаота", "astana", "астана", "shymkent", "шымкент"
-    ],
-    "Germany": [
-        "germany", "deutschland", "berlin", "munich",
-        "münchen", "hamburg", "frankfurt", "cologne", "köln"
-    ],
-    "Poland": [
-        "poland", "polska", "warsaw", "warszawa",
-        "krakow", "kraków", "wroclaw", "wrocław"
-    ],
+    # Азия и Ближний Восток
+    "South Korea": ["south korea", "korea", "seoul", "busan", "incheon", "южная корея", "корея", "сеул"],
+    "Japan": ["japan", "tokyo", "osaka", "nagoya", "япония", "токио"],
+    "UAE": ["uae", "united arab emirates", "dubai", "abu dhabi", "sharjah", "оаэ", "дубай"],
+    "Saudi Arabia": ["saudi arabia", "riyadh", "jeddah", "dammam", "саудовская аравия", "эр-рияд"],
+    "Qatar": ["qatar", "doha", "катар", "доха"],
+    "Turkey": ["turkey", "türkiye", "istanbul", "ankara", "antalya", "турция", "стамбул"],
+    # СНГ
+    "Uzbekistan": ["uzbekistan", "uzbek", "tashkent", "toshkent", "ташкент", "samarkand", "bukhara"],
+    "Russia": ["russia", "россия", "moscow", "москва", "saint petersburg", "санкт-петербург", "kazan"],
+    "Kazakhstan": ["kazakhstan", "almaty", "алматы", "astana", "астана", "shymkent"],
+    # Европа
+    "Germany": ["germany", "deutschland", "berlin", "munich", "münchen", "hamburg", "frankfurt", "köln"],
+    "Poland": ["poland", "polska", "warsaw", "warszawa", "krakow", "kraków", "wroclaw", "wrocław"],
     "Czech Republic": ["czech", "czechia", "prague", "praha", "brno"],
     "Lithuania": ["lithuania", "lietuva", "vilnius", "kaunas"],
+    "Latvia": ["latvia", "latvija", "riga"],
     "Netherlands": ["netherlands", "nederland", "amsterdam", "rotterdam"],
     "United Kingdom": ["united kingdom", "england", "london", "uk"],
 }
 
+# Региональные домены Jooble (в зависимости от того, под какую страну выдан ключ)
+JOOBLE_REGIONAL_HOSTS: Dict[str, str] = {
+    "Germany": "de.jooble.org",
+    "Poland": "pl.jooble.org",
+    "Czech Republic": "cz.jooble.org",
+    "Netherlands": "nl.jooble.org",
+    "United Kingdom": "uk.jooble.org",
+    "UAE": "ae.jooble.org",
+    "Saudi Arabia": "sa.jooble.org",
+    "South Korea": "kr.jooble.org",
+    "Kazakhstan": "kz.jooble.org",
+    "Uzbekistan": "uz.jooble.org",
+}
+
 COUNTRY_RSS_FEEDS = [
     ("Germany", "arbeitnow_rss", "https://www.arbeitnow.com/jobs/feed"),
+    # Можно добавить RSS европейских и азиатских джоб-бордов
 ]
 
 
-async def init_db() -> None:
-    global _POOL
-
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL не настроен")
-
-    if _POOL is None:
-        _POOL = await asyncpg.create_pool(
-            dsn=DATABASE_URL,
-            min_size=1,
-            max_size=5
-        )
-
-    async with _POOL.acquire() as conn:
-        await conn.execute("""
-            CREATE TABLE IF NOT EXISTS jobs (
-                id SERIAL PRIMARY KEY,
-                title TEXT NOT NULL,
-                company TEXT NOT NULL,
-                country TEXT DEFAULT 'Europe',
-                location TEXT NOT NULL,
-                salary TEXT DEFAULT 'Келишилади',
-                job_type TEXT DEFAULT 'Full-time',
-                category TEXT DEFAULT '',
-                contact TEXT DEFAULT '',
-                url TEXT DEFAULT '',
-                source TEXT DEFAULT 'parser',
-                cis_fit BOOLEAN DEFAULT FALSE,
-                cis_note TEXT DEFAULT '',
-                status TEXT DEFAULT 'pending',
-                created_at TIMESTAMP DEFAULT NOW()
-            )
-        """)
-
-        migrations = [
-            ("country", "TEXT DEFAULT 'Europe'"),
-            ("salary", "TEXT DEFAULT 'Келишилади'"),
-            ("job_type", "TEXT DEFAULT 'Full-time'"),
-            ("category", "TEXT DEFAULT ''"),
-            ("contact", "TEXT DEFAULT ''"),
-            ("url", "TEXT DEFAULT ''"),
-            ("source", "TEXT DEFAULT 'parser'"),
-            ("cis_fit", "BOOLEAN DEFAULT FALSE"),
-            ("cis_note", "TEXT DEFAULT ''"),
-            ("status", "TEXT DEFAULT 'pending'"),
-            ("created_at", "TIMESTAMP DEFAULT NOW()"),
-        ]
-
-        for column, definition in migrations:
-            await conn.execute(
-                f"ALTER TABLE jobs ADD COLUMN IF NOT EXISTS {column} {definition}"
-            )
-
-        await conn.execute("""
-            CREATE INDEX IF NOT EXISTS jobs_status_idx
-            ON jobs(status)
-        """)
-
-        await conn.execute("""
-            CREATE INDEX IF NOT EXISTS jobs_title_location_idx
-            ON jobs(title, location)
-        """)
-
-    print("[DB] Database initialized successfully")
-
-
-async def close_db() -> None:
-    global _POOL
-
-    if _POOL is not None:
-        await _POOL.close()
-        _POOL = None
+def clean_text(value: Optional[str]) -> str:
+    if not value:
+        return ""
+    return " ".join(value.split()).strip()
 
 
 def detect_country(location_text: str) -> str:
     low = (location_text or "").lower()
-
     for country, words in COUNTRY_KEYWORDS.items():
         if any(word in low for word in words):
             return country
-
-    return "Europe"
+    return "Europe / Asia"
 
 
 def detect_job_category(
@@ -186,144 +136,42 @@ def detect_job_category(
     return None
 
 
-def evaluate_cis_fit(
+def evaluate_third_country_fit(
     title: str,
     company: str,
     location: str,
     description: str = ""
 ) -> Dict[str, Any]:
     blob = f"{title} {company} {location} {description}".lower()
-    matched = [kw for kw in CIS_SPONSOR_KEYWORDS if kw in blob]
+    matched = [kw for kw in THIRD_COUNTRY_SPONSOR_KEYWORDS if kw in blob]
 
     return {
         "cis_fit": bool(matched),
         "cis_note": (
-            "МДҲ / Спонсорлик: " + ", ".join(matched[:3])
-            if matched else "Умумий вакансия"
+            "Виза / 3-стран / МДҲ: " + ", ".join(matched[:3])
+            if matched else "Умумий вакансия (виза шартларини аниқлаштириш керак)"
         ),
     }
 
 
-def clean_text(value: Optional[str]) -> str:
-    if not value:
+async def _fetch_arbeitsagentur_details(client: httpx.AsyncClient, refnr: str) -> str:
+    """Получает полное описание немецкой вакансии для поиска условий визы/иностранцев."""
+    if not refnr:
         return ""
-    return " ".join(value.split()).strip()
-
-
-def parse_rss(
-    xml_text: str,
-    country: str,
-    source_name: str,
-    limit: int = 15
-) -> List[Dict[str, Any]]:
-
-    jobs = []
-
     try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError:
-        return jobs
-
-    items = root.findall(".//item")
-
-    for item in items[:limit]:
-        title = clean_text(item.findtext("title"))
-        link = clean_text(item.findtext("link"))
-        description = clean_text(item.findtext("description"))
-
-        if not title:
-            continue
-
-        company = f"{country} Employer"
-
-        if " - " in title:
-            parts = title.split(" - ", 1)
-            title = parts[0].strip()
-            company = parts[1].strip() or company
-
-        jobs.append({
-            "title": title,
-            "company": company,
-            "country": country,
-            "location": country,
-            "salary": "Келишилади",
-            "job_type": "Full-time",
-            "contact": "",
-            "url": link,
-            "source": source_name,
-            "description": description[:500],
-        })
-
-    if items:
-        return jobs
-
-    ns = ""
-    if root.tag.startswith("{"):
-        ns = root.tag.split("}")[0] + "}"
-
-    entries = root.findall(f".//{ns}entry")
-
-    for entry in entries[:limit]:
-        title = clean_text(entry.findtext(f"{ns}title"))
-        summary = clean_text(entry.findtext(f"{ns}summary"))
-        link = ""
-
-        link_element = entry.find(f"{ns}link")
-        if link_element is not None:
-            link = clean_text(link_element.attrib.get("href"))
-
-        if not title:
-            continue
-
-        jobs.append({
-            "title": title,
-            "company": f"{country} Employer",
-            "country": country,
-            "location": country,
-            "salary": "Келишилади",
-            "job_type": "Full-time",
-            "contact": "",
-            "url": link,
-            "source": source_name,
-            "description": summary[:500],
-        })
-
-    return jobs
-
-
-async def fetch_rss(
-    client: httpx.AsyncClient,
-    per_feed_limit: int = 15
-) -> List[Dict[str, Any]]:
-
-    async def fetch_one(country, name, url):
-        try:
-            response = await client.get(
-                url,
-                headers={"User-Agent": "Mozilla/5.0"},
-                timeout=15
-            )
-            response.raise_for_status()
-            return parse_rss(
-                response.text,
-                country,
-                name,
-                per_feed_limit
-            )
-        except Exception as exc:
-            print(f"[RSS warning] {name}: {exc}")
-            return []
-
-    results = await asyncio.gather(*[
-        fetch_one(country, name, url)
-        for country, name, url in COUNTRY_RSS_FEEDS
-    ])
-
-    merged = []
-    for group in results:
-        merged.extend(group)
-
-    return merged
+        encoded = base64.b64encode(refnr.encode("utf-8")).decode("utf-8")
+        url = f"https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobdetails/{encoded}"
+        resp = await client.get(
+            url,
+            headers={"X-API-Key": "jobboerse-jobsuche", "User-Agent": "Mozilla/5.0"},
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            return clean_text(data.get("stellenangebotsBeschreibung", ""))
+    except Exception:
+        pass
+    return ""
 
 
 async def fetch_arbeitsagentur(
@@ -335,7 +183,6 @@ async def fetch_arbeitsagentur(
         "X-API-Key": "jobboerse-jobsuche",
         "User-Agent": "Mozilla/5.0",
     }
-    # Қурилиш, водитель, электрик ва фермер хўжалиги бўйича сўровлар
     queries = ["Bauhelfer", "LKW Fahrer", "Elektriker", "Landwirt"]
     results: List[Dict[str, Any]] = []
     per_query = max(3, (limit + len(queries) - 1) // len(queries))
@@ -372,6 +219,10 @@ async def fetch_arbeitsagentur(
                 refnr = clean_text(row.get("refnr"))
                 job_url = f"https://www.arbeitsagentur.de/jobsuche/jobdetail/{refnr}" if refnr else ""
 
+                # Подгружаем описание, чтобы проверить упоминания визы / Drittstaaten
+                full_desc = await _fetch_arbeitsagentur_details(client, refnr)
+                description = full_desc[:800] if full_desc else f"Germany Arbeitsagentur ({keyword}) {location}"
+
                 results.append({
                     "title": title,
                     "company": company,
@@ -382,7 +233,7 @@ async def fetch_arbeitsagentur(
                     "contact": "",
                     "url": job_url,
                     "source": "arbeitsagentur",
-                    "description": f"Germany Arbeitsagentur ({keyword}) {location}",
+                    "description": description,
                 })
 
                 if len(results) >= limit:
@@ -397,9 +248,7 @@ async def fetch_arbeitnow(
     client: httpx.AsyncClient,
     limit: int = 20
 ) -> List[Dict[str, Any]]:
-
     results = []
-
     urls = [
         "https://www.arbeitnow.com/api/job-board-api",
         "https://www.arbeitnow.co.uk/api/job-board-api",
@@ -409,7 +258,6 @@ async def fetch_arbeitnow(
         try:
             response = await client.get(url, timeout=15)
             response.raise_for_status()
-
             data = response.json().get("data", [])
 
             for row in data[:limit]:
@@ -432,103 +280,39 @@ async def fetch_arbeitnow(
                     "contact": "",
                     "url": row.get("url", ""),
                     "source": "arbeitnow",
-                    "description": f"{tags} {visa}".strip(),
+                    "description": f"{tags} {visa} {clean_text(row.get('description', ''))[:400]}".strip(),
                 })
-
         except Exception as exc:
             print(f"[Arbeitnow warning]: {exc}")
 
     return results
 
 
-async def fetch_remoteok(
-    client: httpx.AsyncClient,
-    limit: int = 20
-) -> List[Dict[str, Any]]:
-
-    results = []
-
-    try:
-        response = await client.get(
-            "https://remoteok.com/api",
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=15
-        )
-        response.raise_for_status()
-
-        data = response.json()
-
-        if not isinstance(data, list):
-            return results
-
-        for row in data:
-            if not isinstance(row, dict):
-                continue
-
-            title = clean_text(row.get("position"))
-            if not title:
-                continue
-
-            company = clean_text(row.get("company")) or "Remote Company"
-            location = clean_text(row.get("location")) or "Remote"
-            tags = " ".join(row.get("tags") or [])
-
-            salary_min = row.get("salary_min")
-            salary_max = row.get("salary_max")
-
-            if salary_min and salary_max:
-                salary = f"${salary_min} - ${salary_max}"
-            elif salary_max:
-                salary = f"Up to ${salary_max}"
-            else:
-                salary = "Келишилади"
-
-            results.append({
-                "title": title,
-                "company": company,
-                "country": detect_country(location),
-                "location": location,
-                "salary": salary,
-                "job_type": "Remote / Full-time",
-                "contact": "",
-                "url": row.get("url", ""),
-                "source": "remoteok",
-                "description": tags,
-            })
-
-            if len(results) >= limit:
-                break
-
-    except Exception as exc:
-        print(f"[RemoteOK warning]: {exc}")
-
-    return results
-
-
 async def fetch_jooble(
     client: httpx.AsyncClient,
-    limit: int = 20
+    limit: int = 25
 ) -> List[Dict[str, Any]]:
-
     if not JOOBLE_API_KEY:
         return []
 
     results = []
+    # Запросы по Европе, Азии и СНГ с акцентом на визу / иностранцев
     queries = [
-        ("construction", "Germany"),
-        ("driver", "Germany"),
-        ("electrician", "Poland"),
-        ("farm", "Netherlands"),
-        ("водитель", "Russia"),
+        ("construction visa", "Germany"),
+        ("truck driver code 95", "Poland"),
+        ("electrician", "Czech Republic"),
+        ("greenhouse farm", "Netherlands"),
+        ("construction worker visa", "UAE"),
+        ("driver visa", "Saudi Arabia"),
+        ("factory worker", "South Korea"),
         ("строитель", "Kazakhstan"),
-        ("электрик", "Uzbekistan"),
-        ("фермер", "Russia"),
     ]
 
     for keywords, country in queries:
+        host = JOOBLE_REGIONAL_HOSTS.get(country, "jooble.org")
         try:
             response = await client.post(
-                f"https://jooble.org/api/{JOOBLE_API_KEY}",
+                f"https://{host}/api/{JOOBLE_API_KEY}",
                 json={
                     "keywords": keywords,
                     "location": country,
@@ -536,49 +320,49 @@ async def fetch_jooble(
                 },
                 timeout=15
             )
-
             response.raise_for_status()
-
             jobs = response.json().get("jobs", [])
 
             for job in jobs[:4]:
                 title = clean_text(job.get("title"))
-
                 if not title:
                     continue
 
                 results.append({
                     "title": title,
-                    "company": job.get("company") or "Jooble Employer",
+                    "company": clean_text(job.get("company")) or f"{country} Employer",
                     "country": country,
-                    "location": job.get("location") or country,
-                    "salary": job.get("salary") or "Келишилади",
-                    "job_type": job.get("type") or "Full-time",
+                    "location": clean_text(job.get("location")) or country,
+                    "salary": clean_text(job.get("salary")) or "Келишилади",
+                    "job_type": clean_text(job.get("type")) or "Full-time",
                     "contact": "",
                     "url": job.get("link") or "",
-                    "source": "jooble",
+                    "source": f"jooble_{host}",
                     "description": clean_text(job.get("snippet"))[:500],
                 })
-
         except Exception as exc:
-            print(f"[Jooble warning]: {exc}")
+            print(f"[Jooble warning] {country}: {exc}")
 
     return results[:limit]
 
 
 async def parse_foreign_jobs(
     limit: int = 30,
-    only_cis_or_sponsor: bool = False
+    only_third_country_or_sponsor: bool = False
 ) -> List[Dict[str, Any]]:
+    async with httpx.AsyncClient() as client:
+        # Запускаем все источники одновременно, а не по очереди
+        batches = await asyncio.gather(
+            fetch_arbeitsagentur(client, limit),
+            fetch_arbeitnow(client, limit),
+            fetch_jooble(client, limit),
+            return_exceptions=True,
+        )
 
     combined = []
-
-    async with httpx.AsyncClient() as client:
-        combined.extend(await fetch_arbeitsagentur(client, limit))
-        combined.extend(await fetch_arbeitnow(client, limit))
-        combined.extend(await fetch_remoteok(client, limit))
-        combined.extend(await fetch_jooble(client, limit))
-        combined.extend(await fetch_rss(client, limit))
+    for batch in batches:
+        if isinstance(batch, list):
+            combined.extend(batch)
 
     unique = []
     seen = set()
@@ -589,14 +373,14 @@ async def parse_foreign_jobs(
         location = clean_text(job.get("location"))
         description = clean_text(job.get("description"))
 
-        # 1. Фақат 4 та соҳа (қурилиш, водитель, электрик, фермер хўжалиги) бўйича саралаш
+        # 1. Фильтрация по 4 рабочим профессиям
         category = detect_job_category(title, company, location, description)
         if not category:
             continue
 
-        # 2. МДҲ (СНГ) давлатлари ёки виза спонсорлигини текшириш
-        fit = evaluate_cis_fit(title, company, location, description)
-        if only_cis_or_sponsor and not fit["cis_fit"]:
+        # 2. Проверка доступности для граждан Узбекистана / 3-х стран
+        fit = evaluate_third_country_fit(title, company, location, description)
+        if only_third_country_or_sponsor and not fit["cis_fit"]:
             continue
 
         job["category"] = category
@@ -614,162 +398,3 @@ async def parse_foreign_jobs(
             break
 
     return unique
-
-
-async def save_jobs(
-    jobs: List[Dict[str, Any]],
-    status: str = "pending"
-) -> None:
-
-    if _POOL is None or not jobs:
-        return
-
-    async with _POOL.acquire() as conn:
-        for job in jobs:
-            title = str(job.get("title", "")).strip()
-            location = str(job.get("location", "Europe")).strip()
-
-            if not title:
-                continue
-
-            exists = await conn.fetchval("""
-                SELECT id FROM jobs
-                WHERE LOWER(title) = LOWER($1)
-                AND LOWER(location) = LOWER($2)
-                LIMIT 1
-            """, title, location)
-
-            if exists:
-                continue
-
-            fit = evaluate_cis_fit(
-                title,
-                str(job.get("company", "")),
-                location,
-                str(job.get("description", ""))
-            )
-
-            category = str(job.get("category") or detect_job_category(
-                title,
-                str(job.get("company", "")),
-                location,
-                str(job.get("description", ""))
-            ) or "")
-
-            await conn.execute("""
-                INSERT INTO jobs (
-                    title, company, country, location,
-                    salary, job_type, category, contact, url, source,
-                    cis_fit, cis_note, status
-                )
-                VALUES (
-                    $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
-                )
-            """,
-                title,
-                str(job.get("company", "Employer")),
-                str(job.get("country", "Europe")),
-                location,
-                str(job.get("salary", "Келишилади")),
-                str(job.get("job_type", "Full-time")),
-                category,
-                str(job.get("contact", "")),
-                str(job.get("url", "")),
-                str(job.get("source", "parser")),
-                bool(job.get("cis_fit", fit["cis_fit"])),
-                str(job.get("cis_note", fit["cis_note"])),
-                status
-            )
-
-
-async def get_jobs(
-    search: Optional[str] = None,
-    country: Optional[str] = None,
-    cis_only: bool = False,
-    category: Optional[str] = None,
-    limit: int = 50,
-    status: Optional[str] = "approved"
-) -> List[Dict[str, Any]]:
-
-    if _POOL is None:
-        return []
-
-    conditions = []
-    params = []
-    idx = 1
-
-    if status:
-        conditions.append(f"status = ${idx}")
-        params.append(status)
-        idx += 1
-
-    if search:
-        conditions.append(
-            f"(title ILIKE ${idx} OR company ILIKE ${idx} OR location ILIKE ${idx})"
-        )
-        params.append(f"%{search}%")
-        idx += 1
-
-    if country and country.lower() != "all":
-        conditions.append(f"LOWER(country) = LOWER(${idx})")
-        params.append(country)
-        idx += 1
-
-    if category and category.lower() != "all":
-        conditions.append(f"LOWER(category) = LOWER(${idx})")
-        params.append(category)
-        idx += 1
-
-    if cis_only:
-        conditions.append("cis_fit = TRUE")
-
-    where = "WHERE " + " AND ".join(conditions) if conditions else ""
-
-    params.append(limit)
-
-    sql = f"""
-        SELECT *
-        FROM jobs
-        {where}
-        ORDER BY id DESC
-        LIMIT ${idx}
-    """
-
-    async with _POOL.acquire() as conn:
-        rows = await conn.fetch(sql, *params)
-        return [dict(row) for row in rows]
-
-
-async def delete_job(job_id: int) -> None:
-    if _POOL is None:
-        return
-
-    async with _POOL.acquire() as conn:
-        await conn.execute("DELETE FROM jobs WHERE id = $1", job_id)
-
-
-async def approve_job(job_id: int) -> bool:
-    if _POOL is None:
-        return False
-
-    async with _POOL.acquire() as conn:
-        result = await conn.execute("""
-            UPDATE jobs
-            SET status = 'approved'
-            WHERE id = $1 AND status = 'pending'
-        """, job_id)
-
-        return result.endswith("1")
-
-
-async def reject_job(job_id: int) -> bool:
-    if _POOL is None:
-        return False
-
-    async with _POOL.acquire() as conn:
-        result = await conn.execute("""
-            DELETE FROM jobs
-            WHERE id = $1 AND status = 'pending'
-        """, job_id)
-
-        return result.endswith("1")
